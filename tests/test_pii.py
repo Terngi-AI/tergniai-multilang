@@ -22,6 +22,14 @@ REDIS_KEY = f"{config.REDIS_PREFIX}feedback"
 EMAIL = "amina.yusuf@example.com"
 
 
+def leaks(text: str) -> bool:
+    """Whether the phone number is in the text, written with or without spaces
+
+    (Not just "803": timestamps and random ids can contain those digits by chance.)
+    """
+    return "803 123 4567" in text or "8031234567" in text
+
+
 def chat_reply(payload) -> httpx.Response:
     content = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
     return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
@@ -100,7 +108,7 @@ def test_feedback_is_redacted_before_it_reaches_the_file(client, tmp_path, monke
     assert client.post("/v1/feedback", json=feedback_payload()).status_code == 200
 
     raw = path.read_text(encoding="utf-8")
-    assert "803" not in raw and "amina" not in raw
+    assert not leaks(raw) and "amina" not in raw
     record = json.loads(raw)
     assert record["source_text"] == "Call me on [PHONE] or [EMAIL]"
     assert record["translated_text"] == "Pè mí ní [PHONE] tàbí [EMAIL]"
@@ -117,7 +125,7 @@ async def test_feedback_is_redacted_before_it_reaches_redis(monkeypatch):
     finally:
         store.set_redis(None)
 
-    assert not any("803" in line or "amina" in line for line in raw)
+    assert not any(leaks(line) or "amina" in line for line in raw)
     assert json.loads(raw[0])["source_text"] == "Call me on [PHONE] or [EMAIL]"
 
 
@@ -200,7 +208,7 @@ def test_azure_sees_placeholders_and_the_caller_gets_the_number_back(client, mas
     assert response.status_code == 200
     assert response.json()["translated_text"] == f"Pè mí ní {PHONE}"
     sent = route.calls.last.request.content.decode()
-    assert "803" not in sent
+    assert not leaks(sent)
     assert "[[P1]]" in sent
 
 
@@ -219,7 +227,7 @@ def test_llm_sees_placeholders_and_is_told_to_keep_them(client, masking, monkeyp
     assert json.loads(body["messages"][1]["content"]) == {
         "texts": ["Write to [[P1]] or call [[P2]]"]
     }
-    assert "803" not in route.calls.last.request.content.decode()
+    assert not leaks(route.calls.last.request.content.decode())
 
 
 @respx.mock
@@ -242,7 +250,7 @@ def test_every_provider_dropping_a_placeholder_is_an_error(client, masking):
     response = translate(client, f"Call me on {PHONE}")
 
     assert response.status_code == 502
-    assert "803" not in response.text
+    assert not leaks(response.text)
 
 
 @respx.mock
@@ -251,7 +259,7 @@ def test_masking_is_off_by_default(client):
 
     translate(client, f"Call me on {PHONE}")
 
-    assert "803" in route.calls.last.request.content.decode()
+    assert leaks(route.calls.last.request.content.decode())
 
 
 @respx.mock
@@ -273,4 +281,4 @@ def test_chat_reply_gets_masked_values_back(client, masking):
     body = json.loads(route.calls.last.request.content)
     assert body["messages"][1]["content"] == "My number is [[P1]]"
     assert "[[P1]]" in body["messages"][0]["content"]
-    assert "803" not in route.calls.last.request.content.decode()
+    assert not leaks(route.calls.last.request.content.decode())
