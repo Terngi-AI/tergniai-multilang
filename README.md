@@ -9,12 +9,12 @@
 [![Good first issues](https://img.shields.io/github/issues/Terngi-AI/tergniai-multilang/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Terngi-AI/tergniai-multilang/labels/good%20first%20issue)
 [![GitHub stars](https://img.shields.io/github/stars/Terngi-AI/tergniai-multilang?style=social)](https://github.com/Terngi-AI/tergniai-multilang/stargazers)
 
-**Open-source translation and AI conversation in 96 languages.**
+**Open-source translation and AI conversation in 109 languages.**
 
 A **conversational AI** and translation API that speaks to people in the language they
 understand: widely spoken world languages and the local languages most software still
 leaves out. It covers languages across Africa, Europe, the Middle East and Asia, from
-Spanish, Arabic, Hindi and Chinese to Swahili, Tigrinya, Welsh, Pashto and Khmer. See the full
+Spanish, Arabic, Hindi and Chinese to Swahili, Tigrinya, Welsh, Sindhi, Odia and Khmer. See the full
 list with `GET /v1/languages`.
 
 It can use several providers at once:
@@ -42,7 +42,7 @@ anywhere can improve it together.
 | Africa (27) | Swahili, Yoruba, Hausa, Igbo, Nigerian Pidgin, Amharic, Somali, Tigrinya, Oromo, isiZulu, isiXhosa, Shona, Kinyarwanda, Wolof, Twi and more |
 | Europe (32) | English, French, Spanish, Portuguese, German, Italian, Polish, Romanian, Ukrainian, Irish, Welsh and more |
 | Middle East (6) | Arabic, Hebrew, Persian, Urdu, Pashto, Kurdish |
-| Asia (31) | Chinese, Cantonese, Japanese, Korean, Hindi, Bengali, Punjabi, Tamil, Vietnamese, Indonesian, Filipino, Khmer and more |
+| Asia (44) | Hindi, Bengali, Punjabi, Tamil, Telugu, Marathi, Sindhi, Kashmiri, Odia, Assamese, Maithili, Bhojpuri, Nepali, Sinhala, Dhivehi, Chinese, Cantonese, Japanese, Korean, Vietnamese, Indonesian, Filipino, Khmer and more. All 22 official languages of India are covered |
 
 ⭐ **If this is useful to you, star the repo** — it helps more people find it.
 
@@ -74,6 +74,18 @@ anywhere can improve it together.
 - Input validation, upstream timeouts and consistent JSON error responses
 - Liveness (`/health`) and readiness (`/health/ready`) probes
 - Docker image with a health check, running as a non-root user
+
+## Open source and Terngi Kasa
+
+Terngi AI is free and MIT licensed, and it stays that way:
+
+- The translation and conversation API, including glossaries, API keys and per-key usage limits
+- Support for Azure, Groq and any OpenAI-compatible provider
+- Self-hosted MORENA setup and docs
+- All 109 languages
+
+Would rather not run it yourself? **[Terngi Kasa](https://terngiai.com/developers)** is our
+hosted service for organisations. [Talk to us](https://terngiai.com/contact).
 
 ## Quick start
 
@@ -160,7 +172,8 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `CONVERSATION_MAX_ITEMS` | no | `10000` | Maximum conversations kept; the least recently written are evicted first |
 | `CONVERSATION_MAX_MESSAGES` | no | `40` | Messages kept per conversation |
 | `CONVERSATION_MAX_CHARS` | no | `20000` | Characters of history kept per conversation; the oldest turns are dropped first |
-| `REDIS_URL` | no | *(in-memory)* | Redis for shared cache, rate limits and conversations, e.g. `redis://localhost:6379/0` |
+| `REDIS_URL` | no | *(in-memory)* | Redis for shared cache, rate limits and conversations, e.g. `redis://localhost:6379/0`. A remote host must use TLS (`rediss://`), or the app refuses to start |
+| `ALLOW_INSECURE_REDIS` | no | `false` | Allow a plain-text `redis://` URL to a remote host; only for a private network you control |
 | `REDIS_PREFIX` | no | `terngi:` | Prefix for every Redis key |
 | `REDIS_TIMEOUT` | no | `2` | Redis connect/read timeout in seconds |
 | `PROVIDER_DOWN_COOLDOWN_SECONDS` | no | `30` | How long to skip a provider whose server can't be reached |
@@ -190,6 +203,8 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per client; `0` disables |
 | `AUTH_FAILURES_PER_MINUTE` | no | `10` | Failed API-key attempts allowed per IP per minute; `0` disables |
 | `CACHE_TTL_SECONDS` | no | `3600` | Translation cache lifetime; `0` disables |
+| `TRANSLATION_CHECKS` | no | `true` | Check every LLM translation for changed numbers, lost links and added commentary, and try the next model when one fails ([USAGE.md](docs/USAGE.md#translate-post-v1translate)) |
+| `TRANSLATION_MIN_LENGTH_RATIO` / `TRANSLATION_MAX_LENGTH_RATIO` | no | `0.25` / `4` | A translation shorter or longer than this, relative to the source, fails the checks (the minimum is skipped for Chinese, Japanese and Korean) |
 | `CACHE_MAX_ITEMS` | no | `1000` | Max cached translations |
 | `CACHE_SCOPE` | no | `key` when `API_KEYS` is set, else `global` | `key`: each API key has its own translation cache, so one caller can't tell (from cache timing) whether another caller recently translated a text. `global`: one shared cache for everyone - more quota reuse, no isolation |
 | `MAX_BATCH_SIZE` | no | `25` | Max texts per batch request |
@@ -199,6 +214,12 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `PROMPT_GUARD_MODEL` | no | `meta-llama/llama-prompt-guard-2-86m` | Classifier model for chat/agent moderation; does not need to be listed in a provider's MODELS, and is never tried as a chat fallback |
 | `MODERATION_THRESHOLD` | no | `0.5` | Score at or above which the classifier's probability counts as an injection |
 | `MODERATION_FAIL_MODE` | no | `open` | What happens if the classifier is unreachable: `open` lets the request through, `closed` refuses with `503` |
+| `MODERATION_CHUNK_CHARS` | no | `1000` | Longer texts are classified in overlapping chunks of this many characters (Prompt Guard reads 512 tokens) |
+| `MODERATION_CHUNK_OVERLAP` | no | `100` | Characters shared by neighbouring chunks |
+| `MODERATION_MAX_CHUNKS` | no | `12` | Most chunks classified per check; input needing more counts as a classifier failure (`MODERATION_FAIL_MODE` decides) |
+| `CONVERSE_ALLOW_ASSISTANT_HISTORY` | no | `true` | `false` rejects client-written `assistant` turns in `/v1/converse` `memory_context` with `400` |
+| `EMERGENCY_ADVICE` | no | *(generic)* | What the assistant tells people to do in an emergency, e.g. `call 112 or go to the nearest hospital right away` (see [docs/AGENT.md](docs/AGENT.md#what-the-assistant-will-and-wont-do)) |
+| `PROMPT_CANARY` | no | *(empty)* | Only on a deployment used for the injection evaluation: a secret planted in the chat and agent system prompts so leaks are detectable |
 | `CORS_ORIGINS` | no | *(disabled)* | Comma-separated allowed origins |
 | `FORWARDED_ALLOW_IPS` | no | `127.0.0.1,::1` | Proxy IPs/CIDRs trusted to set `X-Forwarded-For` |
 | `LOG_LEVEL` | no | `INFO` | Python log level. Upstream error *bodies* are only logged at `DEBUG` (they can echo user text); `INFO` logs the status, error code and request ID |
@@ -213,13 +234,14 @@ each model is tried in order, and keys rotate between requests. A key that is re
 unusable output is skipped for that request. The app starts without keys; endpoints with
 no configured provider return `503`.
 
-**Moderation:** when `MODERATION_PROVIDERS` is set, user messages and agent tool results
-are classified before the chat model sees them. Groq answers the classifier with a
+**Moderation:** when `MODERATION_PROVIDERS` is set, user messages (and their English
+translation), agent tool results and `/v1/converse` history are classified before the chat
+model sees them. Groq answers the classifier with a
 probability score (near 1 = injection), compared against `MODERATION_THRESHOLD`;
 label-based answers ("INJECTION"/"MALICIOUS") from other deployments are matched as a
 fallback. The guard model does not need to be listed in the provider's MODELS and is
-never tried as a chat fallback: a guard verdict is not an answer. Note that Prompt Guard
-2 has a 512-token context, so only the beginning of very long messages is classified.
+never tried as a chat fallback: a guard verdict is not an answer. Prompt Guard 2 reads only
+512 tokens, so longer texts are classified in overlapping chunks (`MODERATION_CHUNK_CHARS`).
 
 JSON requests share one `REQUEST_DEADLINE_SECONDS` wall-clock budget and one
 `REQUEST_MAX_UPSTREAM_ATTEMPTS` cap across retries, provider fallbacks and agent steps.

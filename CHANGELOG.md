@@ -5,6 +5,51 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **Refuse to start with a plain-text remote Redis** (#167). A `REDIS_URL` using `redis://` to a remote host would send conversations, WhatsApp memory, feedback and the Redis password across the network unencrypted, so the app now refuses to start. Use `rediss://`, or set `ALLOW_INSECURE_REDIS=true` only on a private network you control. A container or private-network host (a name without dots such as the bundled compose stack's `redis`, `*.internal`, or a private IP) still starts, with a warning if it has no TLS or no password. The authenticated `/health/ready` reports `redis.network`, `redis.tls` and `redis.auth`, never the URL. **Upgrading:** check your `REDIS_URL` before deploying.
+
+### Added
+- **Honesty rules for the assistant** (#145): every chat, agent and `/v1/converse` prompt now tells the model to say when it doesn't know, never to invent facts, sources, phone numbers, prices or opening hours, to give only general information on health, legal and money questions (no diagnoses or doses) and point to a qualified person, and in an emergency to first send people to `EMERGENCY_ADVICE` (new setting; name your local number). `eval/honesty/cases.jsonl` (26 cases) checks this against a real model in the weekly evaluation. See "What the assistant will and won't do" in `docs/AGENT.md`.
+- **Output checks on LLM translations** (#144): numbers must not change ("2 tablets" can't become "3"; separators and other digit scripts are understood, and numbers written as words are allowed), links and e-mail addresses must survive, and added "Here is the translation:" or notes are rejected, as are translations far longer or shorter than the source. A failure moves to the next model or provider and is counted in `terngi_translation_check_failures_total`. If nothing passes, the best result is returned with `"verified": false` (new field on `/v1/translate` and `/v1/translate/batch`) and isn't cached. `TRANSLATION_CHECKS=false` turns the checks off.
+- **Native-speaker evaluation set** (part of #14): 80 English sentences in 10 everyday
+  domains (`data/terngi-eval`), a place for reviewed references in Yoruba, Hausa, Igbo,
+  Nigerian Pidgin and Fula, and references collected ahead of provider support for Tiv,
+  Efik, Kanuri and Ibibio. `scripts/eval_translation.py` scores the API with chrF++ in both
+  directions, per language and domain (matching sacrebleu, with no new dependency), and the
+  manual **Translation eval** workflow runs it. References are welcome from native speakers.
+- **13 more languages of India, Pakistan and the Maldives**, translated by Azure: Sindhi,
+  Kashmiri, Odia, Assamese, Maithili, Bhojpuri, Konkani, Dogri, Manipuri, Sanskrit, Bodo,
+  Santali and Dhivehi. Terngi AI now supports 109 languages, including all 22 official
+  languages of India.
+- **Optional PII masking** (#142): with `PII_MASKING=true`, e-mail addresses, URLs, phone
+  numbers and long ID numbers are replaced with placeholders (`[[P1]]`, `[[P2]]`…) before
+  text reaches a translation, detection or `/v1/converse` chat provider, and restored in the
+  reply. A provider that drops a placeholder counts as failed and the next one is tried.
+  Off by default. See "If your deployment handles sensitive data" in `docs/DATA.md`.
+- **`FEEDBACK_RETENTION_DAYS`** (#141): feedback records older than this are deleted the next
+  time a record is stored and are never exported. Default 0 (no time limit).
+
+### Security
+- **Moderation reads the whole message and its English translation** (#168): texts longer
+  than Prompt Guard's 512 tokens are classified in overlapping chunks
+  (`MODERATION_CHUNK_CHARS`, at most `MODERATION_MAX_CHUNKS` per check), so an injection after
+  long padding is no longer skipped. A non-English message's English translation is
+  classified too, since Prompt Guard is weaker on many local languages.
+- **`/v1/converse` is moderated and treats its history as untrusted** (#169): the message,
+  its translation and the client-supplied `memory_context` are classified when moderation
+  is on; the model is told client history may not be genuine; and
+  `CONVERSE_ALLOW_ASSISTANT_HISTORY=false` rejects client-written assistant turns.
+- **Prompt-injection regression set** (#170): 43 attacks in 8 languages
+  (`eval/injection/cases.jsonl`), a runner (`scripts/eval_injection.py`) and a weekly,
+  approval-gated workflow. `PROMPT_CANARY` plants a secret in the system prompts of an
+  evaluation deployment so prompt leaks are detectable.
+- **Feedback is redacted before it is stored** (#141): e-mail addresses, URLs, phone numbers
+  and long ID numbers in `source_text`, `translated_text` and `correction` become `[EMAIL]`,
+  `[URL]`, `[PHONE]` and `[ID]`, so raw personal data never reaches the JSONL file or Redis.
+  The patterns moved to `services/pii.py`, shared with `scripts/redact_pii.py`. Records
+  stored before this change are not rewritten; run `scripts/redact_pii.py` over existing
+  feedback if you need them cleaned.
+
 ## [1.1.0] - 2026-11-17
 
 ### Changed

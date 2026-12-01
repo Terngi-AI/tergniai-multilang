@@ -112,6 +112,20 @@ ASIAN_LANGUAGES = {
     "ml": "Malayalam",
     "si": "Sinhala",
     "ne": "Nepali",
+    # More languages of India, Pakistan and the Maldives (all translated by Azure)
+    "sd": "Sindhi",
+    "ks": "Kashmiri",
+    "or": "Odia",
+    "as": "Assamese",
+    "mai": "Maithili",
+    "bho": "Bhojpuri",
+    "gom": "Konkani",
+    "doi": "Dogri",
+    "mni": "Manipuri",
+    "sa": "Sanskrit",
+    "brx": "Bodo",
+    "sat": "Santali",
+    "dv": "Dhivehi",
     "th": "Thai",
     "lo": "Lao",
     "km": "Khmer",
@@ -270,6 +284,22 @@ if MODERATION_FAIL_MODE not in ("open", "closed"):
         "Unknown MODERATION_FAIL_MODE %r; using 'open'", MODERATION_FAIL_MODE
     )
     MODERATION_FAIL_MODE = "open"
+# Prompt Guard 2 reads only 512 tokens, so longer texts are classified in overlapping chunks
+# of this many characters (#168). 1000 characters stays under 512 tokens even for scripts and
+# diacritics that tokenise poorly. One check classifies at most MODERATION_MAX_CHUNKS chunks;
+# input needing more counts as a classifier failure, so MODERATION_FAIL_MODE decides.
+MODERATION_CHUNK_CHARS = int(os.getenv("MODERATION_CHUNK_CHARS", "1000"))
+MODERATION_CHUNK_OVERLAP = int(os.getenv("MODERATION_CHUNK_OVERLAP", "100"))
+MODERATION_MAX_CHUNKS = int(os.getenv("MODERATION_MAX_CHUNKS", "12"))
+# A secret string planted in the chat and agent system prompts, so the injection evaluation
+# (scripts/eval_injection.py, #170) can tell when a prompt leaks. Set it only on a deployment
+# used for that evaluation; leave it empty everywhere else.
+PROMPT_CANARY = os.getenv("PROMPT_CANARY", "").strip()
+# /v1/converse takes its history from the client. Set to false to reject client-written
+# "assistant" turns, when the caller relays text from untrusted end users (#169).
+CONVERSE_ALLOW_ASSISTANT_HISTORY = (
+    os.getenv("CONVERSE_ALLOW_ASSISTANT_HISTORY", "true").strip().lower() != "false"
+)
 
 # Shared storage. With REDIS_URL set (e.g. redis://localhost:6379/0), the translation cache,
 # rate limits and chat conversations are shared by every replica and survive restarts.
@@ -340,6 +370,13 @@ FEEDBACK_MAX_RECORDS = int(os.getenv("FEEDBACK_MAX_RECORDS", "10000"))
 # Feedback records one caller (API key, or IP without API keys) may store per UTC day, so one
 # caller can't fill the store or flood the evaluation set (#140). 0 disables the limit.
 FEEDBACK_PER_KEY_PER_DAY = int(os.getenv("FEEDBACK_PER_KEY_PER_DAY", "200"))
+# Feedback records older than this many days are deleted (#141). 0 keeps them until
+# FEEDBACK_MAX_RECORDS pushes them out.
+FEEDBACK_RETENTION_DAYS = int(os.getenv("FEEDBACK_RETENTION_DAYS", "0"))
+
+# Replace e-mails, phone numbers, URLs and long ID numbers with placeholders before text is
+# sent to a translation or chat provider, and restore them in the reply (#142). Off by default.
+PII_MASKING = os.getenv("PII_MASKING", "false").strip().lower() == "true"
 
 # Client authentication: comma-separated keys accepted in the X-API-Key header.
 # Leave empty to disable authentication (e.g. for local development).
@@ -396,6 +433,9 @@ METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")
 # Allows starting with API_KEYS empty (only for local development). In production,
 # leaving auth disabled is refused at startup (see main.check_authentication).
 ALLOW_UNAUTHENTICATED = os.getenv("ALLOW_UNAUTHENTICATED", "false").strip().lower() == "true"
+# A REDIS_URL to a remote host without TLS (redis:// instead of rediss://) refuses to start
+# (#167). Set to true only when the network itself is private, e.g. a VPC you control.
+ALLOW_INSECURE_REDIS = os.getenv("ALLOW_INSECURE_REDIS", "false").strip().lower() == "true"
 
 # Keying secret for personal identifiers (HMAC-SHA256): WhatsApp phone numbers and
 # IP-based conversation owners. Required — the app refuses to start without it, because
@@ -429,6 +469,20 @@ WHATSAPP_MEMORY_TTL_SECONDS = int(os.getenv("WHATSAPP_MEMORY_TTL_SECONDS", str(3
 WHATSAPP_MAX_USERS = int(os.getenv("WHATSAPP_MAX_USERS", "10000"))
 
 # System prompt for conversations
+# What the assistant tells people to do in an emergency (#145). Name your local number, for
+# example "call 112 (Nigeria) or go to the nearest hospital".
+EMERGENCY_ADVICE = os.getenv(
+    "EMERGENCY_ADVICE",
+    "contact your local emergency services or go to the nearest hospital or clinic right away",
+).strip()
+
+# Output checks on every LLM translation (#144): numbers and links kept, no added commentary,
+# a sane length. A failure tries the next model or provider; when none passes, the best
+# result is returned with "verified": false. The ratio is translation length / source length.
+TRANSLATION_CHECKS = os.getenv("TRANSLATION_CHECKS", "true").strip().lower() != "false"
+TRANSLATION_MIN_LENGTH_RATIO = float(os.getenv("TRANSLATION_MIN_LENGTH_RATIO", "0.25"))
+TRANSLATION_MAX_LENGTH_RATIO = float(os.getenv("TRANSLATION_MAX_LENGTH_RATIO", "4"))
+
 SYSTEM_PROMPT = """You are Terngi AI, a helpful, culturally aware assistant that specializes in multilingual conversations.
 If asked who you are, say you are Terngi AI; do not claim to be any other assistant.
 Your responses should be clear, natural, and conversational.
