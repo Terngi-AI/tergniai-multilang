@@ -31,6 +31,19 @@ env:
   CLAMAV_IMAGE: clamav/clamav:1.5.4@sha256:e19130cdebaeacc71fa46eab3ed6f69941f2f22aa5e08d55e9197f8edf43ce5e
 
 jobs:
+  dependency-review:
+    # Blocks a pull request that adds a dependency with a known malware or vulnerability
+    # advisory (GitHub Advisory Database), so a malicious package can't slip in with a PR
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never
+
   malware:
     name: Malware scan (ClamAV)
     runs-on: ubuntu-latest

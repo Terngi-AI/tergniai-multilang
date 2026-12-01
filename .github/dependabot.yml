@@ -1,0 +1,22 @@
+# Keeps pinned GitHub Actions and the Docker base image up to date. Every update is a
+# normal pull request: CI, the security scans and a maintainer review run before it merges.
+# Python dependencies are hash-locked (requirements*.lock); Dependabot security updates
+# open pull requests for packages with a published vulnerability.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
