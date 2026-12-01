@@ -87,3 +87,22 @@ Supply-chain hardening:
 Before exposing the API to the internet, work through the threat model and the operator
 checklist in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): assets, threats and
 mitigations, and the settings to check before first startup and on a regular basis.
+
+## How contributions are checked
+
+To keep malicious code out of the project, every change goes through these checks before it
+can reach `develop` or `main`:
+
+- **A maintainer review.** The code owners (`.github/CODEOWNERS`) are asked to review
+  every pull request, and only maintainers can merge.
+- **Workflows from new contributors don't run until a maintainer approves them,** and no
+  workflow runs a pull request's code with secrets or write access.
+- **Malware and code scans** (`.github/workflows/security.yml`): ClamAV on every file,
+  Semgrep on the code, Dockerfile and workflows, Trivy on the image, and an OWASP ZAP
+  attack scan against the running API.
+- **Dependencies:** pinned and hash-locked (`requirements*.lock`), so a package can't be
+  swapped. Dependency review blocks a pull request that adds a package with a malware or
+  vulnerability advisory, and pip-audit and OSV run daily.
+- **GitHub Actions and container images are pinned by commit SHA or digest.** Dependabot
+  proposes updates as normal pull requests, which go through the same checks.
+- **Secrets:** gitleaks in CI, and GitHub secret scanning with push protection.
