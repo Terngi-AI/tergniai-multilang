@@ -18,5 +18,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Stay on the Python version CI tests (3.11-3.13): only patch and digest updates of
+    # python:3.12-slim. Moving to a new Python version is a deliberate change, not a bot's.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     commit-message:
       prefix: chore
