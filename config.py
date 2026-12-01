@@ -433,6 +433,9 @@ METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")
 # Allows starting with API_KEYS empty (only for local development). In production,
 # leaving auth disabled is refused at startup (see main.check_authentication).
 ALLOW_UNAUTHENTICATED = os.getenv("ALLOW_UNAUTHENTICATED", "false").strip().lower() == "true"
+# A REDIS_URL to a remote host without TLS (redis:// instead of rediss://) refuses to start
+# (#167). Set to true only when the network itself is private, e.g. a VPC you control.
+ALLOW_INSECURE_REDIS = os.getenv("ALLOW_INSECURE_REDIS", "false").strip().lower() == "true"
 
 # Keying secret for personal identifiers (HMAC-SHA256): WhatsApp phone numbers and
 # IP-based conversation owners. Required — the app refuses to start without it, because
@@ -466,6 +469,20 @@ WHATSAPP_MEMORY_TTL_SECONDS = int(os.getenv("WHATSAPP_MEMORY_TTL_SECONDS", str(3
 WHATSAPP_MAX_USERS = int(os.getenv("WHATSAPP_MAX_USERS", "10000"))
 
 # System prompt for conversations
+# What the assistant tells people to do in an emergency (#145). Name your local number, for
+# example "call 112 (Nigeria) or go to the nearest hospital".
+EMERGENCY_ADVICE = os.getenv(
+    "EMERGENCY_ADVICE",
+    "contact your local emergency services or go to the nearest hospital or clinic right away",
+).strip()
+
+# Output checks on every LLM translation (#144): numbers and links kept, no added commentary,
+# a sane length. A failure tries the next model or provider; when none passes, the best
+# result is returned with "verified": false. The ratio is translation length / source length.
+TRANSLATION_CHECKS = os.getenv("TRANSLATION_CHECKS", "true").strip().lower() != "false"
+TRANSLATION_MIN_LENGTH_RATIO = float(os.getenv("TRANSLATION_MIN_LENGTH_RATIO", "0.25"))
+TRANSLATION_MAX_LENGTH_RATIO = float(os.getenv("TRANSLATION_MAX_LENGTH_RATIO", "4"))
+
 SYSTEM_PROMPT = """You are Terngi AI, a helpful, culturally aware assistant that specializes in multilingual conversations.
 If asked who you are, say you are Terngi AI; do not claim to be any other assistant.
 Your responses should be clear, natural, and conversational.
