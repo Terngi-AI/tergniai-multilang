@@ -93,8 +93,8 @@ mitigations, and the settings to check before first startup and on a regular bas
 To keep malicious code out of the project, every change goes through these checks before it
 can reach `develop` or `main`:
 
-- **A maintainer review.** The code owners (`.github/CODEOWNERS`) are asked to review
-  every pull request, and only maintainers can merge.
+- **A maintainer review.** Both branches need an approving review from a code owner
+  (`.github/CODEOWNERS`), and a new push after the approval needs approving again.
 - **Workflows from new contributors don't run until a maintainer approves them,** and no
   workflow runs a pull request's code with secrets or write access.
 - **Malware and code scans** (`.github/workflows/security.yml`): ClamAV on every file,
