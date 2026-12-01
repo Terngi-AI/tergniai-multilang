@@ -1,4 +1,6 @@
-"""Azure Translator service for the Terngi Translation API."""
+"""
+Azure Translator service for the Terngi Translation API
+"""
 
 import logging
 import uuid
@@ -21,9 +23,8 @@ from services.retry import retry_delay as _retry_delay
 
 logger = logging.getLogger(__name__)
 
-
 # Supported languages that Azure Translator does not offer; requests involving them skip Azure
-UNSUPPORTED_LANGUAGES = {"pcm", "nr", "om", "ig", "ny", "rn", "wo", "ff", "so", "tw"}
+UNSUPPORTED_LANGUAGES = {"pcm", "nr", "om", "lg", "ny", "rn", "wo", "ff", "ee", "tw"}
 
 
 def supports(*languages: str) -> bool:
@@ -35,7 +36,7 @@ def _headers(key: str) -> Dict[str, str]:
     return {
         "Ocp-Apim-Subscription-Key": key,
         "Ocp-Apim-Subscription-Region": config.AZURE_TRANSLATOR_LOCATION,
-        "Content-Type": "application/json",
+        "Content-type": "application/json",
         "X-ClientTraceId": str(uuid.uuid4()),
     }
 
@@ -70,7 +71,6 @@ async def _call_azure(path: str, params: Dict[str, str], texts: List[str]) -> An
 
     # Make the request to Azure Translator without blocking the event loop
     client = await get_http_client()
-
     attempt = 0
     while True:
         deadline.consume_attempt()
@@ -127,7 +127,7 @@ async def _call_azure(path: str, params: Dict[str, str], texts: List[str]) -> An
         await deadline.sleep(delay)
 
     # Upstream errors are logged but not leaked to the client; the provider's error
-    # "message" can quote the user's text, so above DEBUG we log only the status,
+    # *message* can quote the user's text, so above DEBUG we log only the status,
     # the error code/type and the request ID
     if response is None or response.status_code != 200:
         if response is not None:
@@ -136,13 +136,13 @@ async def _call_azure(path: str, params: Dict[str, str], texts: List[str]) -> An
                 "Azure Translator returned %s (%s)%s",
                 response.status_code,
                 _error_summary(response),
-                f" ({request_id})" if request_id else "",
+                f" [{request_id}]" if request_id else "",
             )
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(
                     "Azure Translator returned %s, body: %s",
                     response.status_code,
-                    response.text[:300],
+                    response.text[:500],
                 )
         raise HTTPException(status_code=502, detail="Translation service error")
 

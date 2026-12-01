@@ -10,8 +10,6 @@ import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 
-from services.http import close_http_client
-
 # Make the project root importable and provide dummy credentials
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # Tests that hit upstream errors shouldn't really wait out the retry backoff
@@ -98,4 +96,6 @@ def reset_state(monkeypatch):
 async def reset_shared_http_client():
     """Reset shared HTTP client after each test to prevent respx mock leaks."""
     yield
+    from services.http import close_http_client
+
     await close_http_client()
