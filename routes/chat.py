@@ -41,17 +41,22 @@ STATIC_FILES = {
 }
 
 
-async def _open_conversation(request: ChatRequest, owner: str) -> Tuple[str, List[Dict[str, str]]]:
-    """Validate the request and return (conversation_id, history), starting a new chat if needed"""
+async def _open_conversation(
+    request: ChatRequest, owner: str
+) -> Tuple[str, List[Dict[str, str]], Optional[str]]:
+    """
+    Validate the request and return (conversation_id, history, summary of older messages),
+    starting a new chat if needed
+    """
     if request.reply_language is not None:
         validate_language(request.reply_language, "Reply")
 
     if request.conversation_id:
-        history = await conversations.get(request.conversation_id, owner)
-        if history is None:
+        found = await conversations.get_with_summary(request.conversation_id, owner)
+        if found is None:
             raise HTTPException(status_code=404, detail="Conversation not found or expired")
-        return request.conversation_id, history
-    return await conversations.create(owner), []
+        return request.conversation_id, found[0], found[1]
+    return await conversations.create(owner), [], None
 
 
 def _sse(event: str, data: Dict[str, Any]) -> str:
@@ -67,7 +72,7 @@ async def chat(request: ChatRequest, http_request: Request):
     conversation, so there is no need to send history.
     """
     owner = client_id(http_request)
-    conversation_id, history = await _open_conversation(request, owner)
+    conversation_id, history, summary = await _open_conversation(request, owner)
 
     try:
         result = await run_agent(
@@ -75,6 +80,7 @@ async def chat(request: ChatRequest, http_request: Request):
             language=request.language,
             reply_language=request.reply_language,
             history=history,
+            summary=summary,
         )
     except HTTPException as e:
         raise e  # Re-raise HTTPExceptions
@@ -114,7 +120,7 @@ async def chat_stream(request: ChatRequest, http_request: Request):
     - `error`: `{"message", "status_code"}`
     """
     owner = client_id(http_request)
-    conversation_id, history = await _open_conversation(request, owner)
+    conversation_id, history, summary = await _open_conversation(request, owner)
     # Bounded so a client that never (or only slowly) reads can't grow memory without
     # limit: once full, `on_event` blocks and the agent's generation is put on hold
     events: asyncio.Queue[Optional[Tuple[str, Dict[str, Any]]]] = asyncio.Queue(
@@ -131,6 +137,7 @@ async def chat_stream(request: ChatRequest, http_request: Request):
                 language=request.language,
                 reply_language=request.reply_language,
                 history=history,
+                summary=summary,
                 on_event=on_event,
             )
             deadline.check()
@@ -233,14 +240,16 @@ async def get_conversation(conversation_id: str, http_request: Request):
 @router.get("/v1/chat/{conversation_id}/export", response_model=ConversationExport)
 async def export_conversation(conversation_id: str, http_request: Request, response: Response):
     """Download one conversation as a JSON file (data access request)"""
-    messages = await conversations.get(conversation_id, client_id(http_request))
-    if messages is None:
+    found = await conversations.get_with_summary(conversation_id, client_id(http_request))
+    if found is None:
         raise HTTPException(status_code=404, detail="Conversation not found or expired")
+    messages, summary = found
     response.headers["Content-Disposition"] = 'attachment; filename="conversation.json"'
     return ConversationExport(
         conversation_id=conversation_id,
         exported_at=datetime.now(UTC).isoformat(),
         messages=[MemoryMessage.model_validate(message) for message in messages],
+        summary=summary,
     )
 
 

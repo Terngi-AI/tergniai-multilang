@@ -172,6 +172,8 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `CONVERSATION_MAX_ITEMS` | no | `10000` | Maximum conversations kept; the least recently written are evicted first |
 | `CONVERSATION_MAX_MESSAGES` | no | `40` | Messages kept per conversation |
 | `CONVERSATION_MAX_CHARS` | no | `20000` | Characters of history kept per conversation; the oldest turns are dropped first |
+| `CONVERSATION_SUMMARY` | no | `false` | Summarise dropped turns so the assistant remembers the start of a long chat (one extra model call each time turns are dropped) |
+| `CONVERSATION_SUMMARY_MAX_CHARS` | no | `1000` | Longest summary kept per conversation |
 | `REDIS_URL` | no | *(in-memory)* | Redis for shared cache, rate limits and conversations, e.g. `redis://localhost:6379/0`. A remote host must use TLS (`rediss://`), or the app refuses to start |
 | `ALLOW_INSECURE_REDIS` | no | `false` | Allow a plain-text `redis://` URL to a remote host; only for a private network you control |
 | `REDIS_PREFIX` | no | `terngi:` | Prefix for every Redis key |

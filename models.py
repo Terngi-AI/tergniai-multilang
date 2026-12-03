@@ -267,6 +267,13 @@ class ConversationExport(BaseModel):
     conversation_id: str
     exported_at: str
     messages: List[MemoryMessage]
+    summary: Optional[str] = Field(
+        None,
+        description=(
+            "Summary of older messages that are no longer stored, written by the assistant "
+            "(not the user's words). Only with CONVERSATION_SUMMARY on"
+        ),
+    )
 
 
 class ConversationDeleteResponse(BaseModel):

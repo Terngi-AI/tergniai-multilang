@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Long chats remember their beginning** (#147): with `CONVERSATION_SUMMARY=true`, turns dropped by `CONVERSATION_MAX_CHARS` or `CONVERSATION_MAX_MESSAGES` are folded into a short summary (at most `CONVERSATION_SUMMARY_MAX_CHARS`, default 1000) that the assistant sees as "Earlier in this conversation", for `/v1/chat` and the WhatsApp bot. The summary is updated as more turns are dropped, stored with the conversation (deleted with it) and labelled as written by the assistant in the export's `summary` field, never mixed into the user's messages. If the summary call fails the chat carries on as before. Off by default.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
