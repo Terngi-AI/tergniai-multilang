@@ -59,6 +59,25 @@ Glossary = Annotated[
 ]
 
 
+MAX_NOTES_LENGTH = 200
+
+Formality = Literal["formal", "informal"]
+Notes = Annotated[
+    str,
+    BeforeValidator(normalize_value),
+    Field(min_length=1, max_length=MAX_NOTES_LENGTH),
+]
+FORMALITY_DESCRIPTION = (
+    "Register for the translation: 'formal' (e.g. Yoruba 'ẹ', a letter) or 'informal' "
+    "(a message to a friend). Unset: the translator decides. LLM providers only; Azure ignores it"
+)
+NOTES_DESCRIPTION = (
+    "A short hint for the translator, e.g. 'medical letter to a patient' (at most "
+    f"{MAX_NOTES_LENGTH} characters). Used as context, never as an instruction. "
+    "LLM providers only; Azure ignores it"
+)
+
+
 class TranslationRequest(BaseModel):
     """Request model for translation endpoints"""
 
@@ -68,6 +87,8 @@ class TranslationRequest(BaseModel):
     glossary: Optional[Glossary] = Field(
         None, description="Terms to protect or translate consistently, e.g. {'Terngi': 'Terngi'}"
     )
+    formality: Optional[Formality] = Field(None, description=FORMALITY_DESCRIPTION)
+    notes: Optional[Notes] = Field(None, description=NOTES_DESCRIPTION)
 
 
 class TranslationResponse(BaseModel):
@@ -123,6 +144,8 @@ class BatchTranslationRequest(BaseModel):
     glossary: Optional[Glossary] = Field(
         None, description="Terms to protect or translate consistently, e.g. {'Terngi': 'Terngi'}"
     )
+    formality: Optional[Formality] = Field(None, description=FORMALITY_DESCRIPTION)
+    notes: Optional[Notes] = Field(None, description=NOTES_DESCRIPTION)
 
 
 class BatchTranslationResponse(BaseModel):
