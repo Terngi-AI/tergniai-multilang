@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 from fastapi.testclient import TestClient
 
 # Make the project root importable and provide dummy credentials
@@ -89,3 +90,12 @@ def reset_state(monkeypatch):
     usage.usage_store.clear()
     feedback.limits_store.clear()
     usage.begin(None)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def reset_shared_http_client():
+    """Reset shared HTTP client after each test to prevent respx mock leaks."""
+    yield
+    from services.http import close_http_client
+
+    await close_http_client()
