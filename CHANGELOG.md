@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Formality and notes for translations** (#146): `/v1/translate` and `/v1/translate/batch` accept optional `formality` (`"formal"` or `"informal"`) and `notes` (a hint of at most 200 characters, such as "hospital letter to a patient"). Language models get them in the prompt, `notes` as context only and moderated when moderation is on; Azure ignores them. Both are part of the cache key, and the agent's `translate` tool can set `formality`. Requests without them behave as before.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

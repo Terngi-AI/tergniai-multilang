@@ -56,6 +56,14 @@ def tool_definitions() -> List[Dict[str, Any]]:
                             "enum": [*codes, "auto"],
                             "description": "Language of the text, or 'auto' to detect it",
                         },
+                        "formality": {
+                            "type": "string",
+                            "enum": ["formal", "informal"],
+                            "description": (
+                                "Register, only when the conversation makes it clear (e.g. a "
+                                "letter to an elder: formal; a message to a friend: informal)"
+                            ),
+                        },
                     },
                     "required": ["text", "target_language"],
                 },
@@ -118,7 +126,10 @@ async def _translate(args: Dict[str, Any]) -> Dict[str, Any]:
     if target not in config.SUPPORTED_LANGUAGES:
         raise ValueError(f"Unsupported target_language. Use one of: {_language_list()}")
     source = await resolve_source_language(text, args.get("source_language") or "auto")
-    translation = await translator.translate_text(text, source, target)
+    formality = args.get("formality")
+    if formality not in (None, "formal", "informal"):
+        raise ValueError("formality must be 'formal' or 'informal'")
+    translation = await translator.translate_text(text, source, target, formality=formality)
     return {"translation": translation, "source_language": source, "target_language": target}
 
 

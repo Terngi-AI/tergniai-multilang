@@ -3,6 +3,7 @@ Translation routes for the Terngi Translation API
 """
 
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 
@@ -15,10 +16,18 @@ from models import (
     TranslationRequest,
     TranslationResponse,
 )
+from services import moderation
 from services.languages import resolve_source_language, validate_language
 from services.translator import detect_language, last_unverified, translate_batch, translate_text
 
 logger = logging.getLogger(__name__)
+
+
+async def _screen_notes(notes: Optional[str]) -> None:
+    """The free-text hint reaches the model's prompt, so it is moderated like chat text"""
+    if notes and await moderation.screen([("translation_notes", notes)]):
+        raise HTTPException(status_code=400, detail="The notes were blocked by moderation")
+
 
 router = APIRouter(tags=["translation"])
 
@@ -29,13 +38,19 @@ async def translate_text_route(request: TranslationRequest):
     Translate text between supported languages (use from_language "auto" to detect the source)
     """
     validate_language(request.to_language, "Target")
+    await _screen_notes(request.notes)
 
     try:
         from_language = await resolve_source_language(request.content, request.from_language)
 
         # Translate through the configured provider chain
         translated_text = await translate_text(
-            request.content, from_language, request.to_language, request.glossary
+            request.content,
+            from_language,
+            request.to_language,
+            request.glossary,
+            request.formality,
+            request.notes,
         )
 
         return TranslationResponse(
@@ -66,11 +81,17 @@ async def translate_batch_route(request: BatchTranslationRequest):
             status_code=400,
             detail=f"Batch exceeds {MAX_BATCH_CHARACTERS} characters in total",
         )
+    await _screen_notes(request.notes)
 
     try:
         from_language = await resolve_source_language(request.texts[0], request.from_language)
         translations = await translate_batch(
-            request.texts, from_language, request.to_language, request.glossary
+            request.texts,
+            from_language,
+            request.to_language,
+            request.glossary,
+            request.formality,
+            request.notes,
         )
 
         return BatchTranslationResponse(

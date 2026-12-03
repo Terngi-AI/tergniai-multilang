@@ -401,6 +401,34 @@ Azure Translator receives the terms as dynamic-dictionary markup, language model
 the prompt and MORENA uses placeholders around protected terms. The glossary is part of the
 cache key, so the same text with different glossaries is translated and cached separately.
 
+### Formality and notes
+
+Some choices can't be made from the text alone. Both translation endpoints accept two more
+optional fields:
+
+- `formality`: `"formal"` or `"informal"`. Yoruba, for example, uses "ẹ" for respect and "o"
+  between friends; a letter and a chat message need different forms. Unset, the translator
+  decides, as before.
+- `notes`: a short hint for the translator, at most 200 characters, to settle ambiguous words
+  ("discharge" in a hospital letter and in a utility bill).
+
+```bash
+curl -X POST http://localhost:8000/v1/translate \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "content": "Your discharge is scheduled for Friday.",
+    "from_language": "en",
+    "to_language": "yo",
+    "formality": "formal",
+    "notes": "hospital letter to a patient"
+  }'
+```
+
+Language models get both in the prompt. `notes` is treated as context, never as an
+instruction, and is moderated like chat text when moderation is on (a flagged hint gets
+`400`). Azure Translator has no such options and ignores them. Both are part of the cache key.
+The agent's `translate` tool sets `formality` when the conversation makes it clear.
+
 ### Detect language
 
 ```bash
