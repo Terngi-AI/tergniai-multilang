@@ -45,7 +45,12 @@ def reset_cache_scope(token) -> None:
 
 
 def _cache_key(
-    from_language: str, to_language: str, text: str, glossary: Optional[Glossary] = None
+    from_language: str,
+    to_language: str,
+    text: str,
+    glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> str:
     """Fixed-length cache key, so long texts don't make huge Redis keys"""
     normalized = normalize_text(text)
@@ -53,6 +58,9 @@ def _cache_key(
     entries = entries_for(glossary, to_language)
     if entries:
         payload += "\x00" + cache_signature(entries)
+    if formality or notes:
+        # Translations made with different hints must not be mixed up (#146)
+        payload += f"\x00ctx\x00{formality or ''}\x00{normalize_text(notes or '')}"
     scope = _cache_scope.get()
     if scope is not None:
         # Entries are only shared within one scope, so one caller can't tell (from cache
@@ -162,6 +170,8 @@ async def translate_text(
     from_language: str,
     to_language: str,
     glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> str:
     """
     Translate a single text
@@ -171,11 +181,15 @@ async def translate_text(
         from_language: Source language code
         to_language: Target language code
         glossary: Optional terms to protect or translate consistently
+        formality: Optional register, "formal" or "informal" (LLM providers only)
+        notes: Optional short hint about the text (LLM providers only)
 
     Returns:
         Translated text
     """
-    return (await translate_batch([content], from_language, to_language, glossary))[0]
+    return (
+        await translate_batch([content], from_language, to_language, glossary, formality, notes)
+    )[0]
 
 
 async def translate_batch(
@@ -183,6 +197,8 @@ async def translate_batch(
     from_language: str,
     to_language: str,
     glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> List[str]:
     """
     Translate several texts, reusing cached results
@@ -192,6 +208,8 @@ async def translate_batch(
         from_language: Source language code
         to_language: Target language code
         glossary: Optional terms to protect or translate consistently
+        formality: Optional register, "formal" or "informal" (LLM providers only)
+        notes: Optional short hint about the text (LLM providers only)
 
     Returns:
         Translated texts, in the same order as the input
@@ -205,7 +223,9 @@ async def translate_batch(
         return texts
 
     deadline.check()
-    keys = [_cache_key(from_language, to_language, text, glossary) for text in texts]
+    keys = [
+        _cache_key(from_language, to_language, text, glossary, formality, notes) for text in texts
+    ]
     results: List[Optional[str]] = [await _cache_get(key) for key in keys]
     missing = [i for i, result in enumerate(results) if result is None]
     metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
@@ -217,9 +237,13 @@ async def translate_batch(
         def azure_call(items: List[str]) -> Awaitable[List[str]]:
             return azure_translator.translate_batch(items, from_language, to_language, glossary)
 
+        # The hint reaches LLM providers only; with PII_MASKING it is masked like the texts
+        # (nothing in it needs restoring)
+        hint = pii.mask(notes)[0] if notes and config.PII_MASKING else notes
+
         def llm_call(name: str) -> Callable[[List[str]], Awaitable[List[str]]]:
             return lambda items: assistant.translate_batch(
-                items, from_language, to_language, name, glossary
+                items, from_language, to_language, name, glossary, formality, hint
             )
 
         wrap = _masked if config.PII_MASKING else _unmasked
