@@ -92,7 +92,7 @@ def test_tool_calls_are_assembled_from_fragments(client):
     respx.post(CHAT_URL).mock(
         side_effect=[
             stream_reply(*tool_call_fragments("list_languages", {})),
-            stream_reply({"content": "We support "}, {"content": "109 languages."}),
+            stream_reply({"content": "We support "}, {"content": "160 languages."}),
         ]
     )
 
@@ -101,7 +101,7 @@ def test_tool_calls_are_assembled_from_fragments(client):
     assert [e for e, _ in got] == ["start", "tool", "token", "token", "done"]
     assert got[1][1] == {"tool": "list_languages", "ok": True}
     done = got[-1][1]
-    assert done["reply"] == "We support 109 languages."
+    assert done["reply"] == "We support 160 languages."
     assert done["steps"][0]["tool"] == "list_languages"
     assert "pcm" in done["steps"][0]["output"]["languages"]
 
