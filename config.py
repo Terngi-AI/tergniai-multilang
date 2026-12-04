@@ -155,6 +155,77 @@ MORENA_LANGUAGES = frozenset(
     ["en", "fr", "yo", "ha", "ig", "pcm", "sw", "rw", "sn", "zu", "xh", "tn", "af", "nr"]
 )
 
+# Experimental languages (51): local languages none of the providers above cover, such as
+# Tiv, Efik, Edo, Urhobo, Ibibio, Krio and Kikuyu. They are translated by Aletheia AI's small
+# model (Aletheia-ng/gemma-3-270m-translate-best), which you run yourself at ALETHEIA_URL, and
+# are offered only while it is set. The model translates English into them; other source
+# languages go through English first. Nothing translates *from* them yet. Every result is
+# flagged experimental and carries the credit the model's licence requires. See docs/ALETHEIA.md.
+# code: (display name, the name the model's prompt uses, the tag it writes before its output),
+# from the model card. The card's zero-shot ("unsupported") languages are left out.
+EXPERIMENTAL_LANGUAGES = {
+    "ach": ("Acholi", "Acholi", "ach"),
+    "bas": ("Basaa", "Basaa", "bas"),
+    "bbj": ("Ghomala", "Ghomala", "bbj"),
+    "bem": ("Bemba", "Bemba", "bem"),
+    "bin": ("Edo (Bini)", "Edo", "bin"),
+    "bm": ("Bambara", "Bambara", "bam"),
+    "dag": ("Dagbani", "Dagbani", "dag"),
+    "dua": ("Duala", "Duala", "dua"),
+    "dyu": ("Dyula", "Dyula", "dyu"),
+    "efi": ("Efik", "Efik", "efi"),
+    "fon": ("Fon", "Fon", "fon"),
+    "hz": ("Herero", "Herero", "her"),
+    "ibb": ("Ibibio", "Ibibio", "ibb"),
+    "ish": ("Esan", "Esan", "ish"),
+    "iso": ("Isoko", "Isoko", "iso"),
+    "kab": ("Kabyle", "Kabyle", "kab"),
+    "kam": ("Kamba", "Kamba", "kam"),
+    "kbp": ("Kabiye", "Kabiye", "kbp"),
+    "kea": ("Kabuverdianu", "Kabuverdianu", "kea"),
+    "kg": ("Kikongo", "Kongo", "kon"),
+    "ki": ("Kikuyu", "Kikuyu", "kik"),
+    "kj": ("Kuanyama", "Kuanyama", "kua"),
+    "kmb": ("Kimbundu", "Kimbundu", "kmb"),
+    "kqn": ("Kaonde", "Kaonde", "kqn"),
+    "kri": ("Krio", "Krio", "kri"),
+    "loz": ("Lozi", "Lozi", "loz"),
+    "lua": ("Luba-Kasai", "Luba-Kasai", "lua"),
+    "lun": ("Lunda", "Lunda", "lun"),
+    "luo": ("Dholuo (Luo)", "Luo", "luo"),
+    "mos": ("Mooré (Mossi)", "Mossi", "mos"),
+    "ndc": ("Ndau", "Ndau", "ndc"),
+    "nus": ("Nuer", "Nuer", "nus"),
+    "nyn": ("Nyankore", "Nyankore", "nyn"),
+    "oke": ("Okpe", "Okpe", "oke"),
+    "seh": ("Sena", "Sena", "seh"),
+    "sg": ("Sango", "Sango", "sag"),
+    "shi": ("Tachelhit", "Tachelhit", "shi"),
+    "sid": ("Sidama", "Sidamo", "sid"),
+    "ss": ("Swati", "Swati", "ssw"),
+    "swc": ("Congo Swahili", "Congo Swahili", "swc"),
+    "tiv": ("Tiv", "Tiv", "tiv"),
+    "ts": ("Tsonga", "Tsonga", "tso"),
+    "tsc": ("Tswa", "Tswa", "tsc"),
+    "tum": ("Tumbuka", "Tumbuka", "tum"),
+    "umb": ("Umbundu", "Umbundu", "umb"),
+    "urh": ("Urhobo", "Urhobo", "urh"),
+    "ve": ("Venda", "Venda", "ven"),
+    "vmw": ("Makhuwa", "Makhuwa", "vmw"),
+    "wal": ("Wolaytta", "Wolaytta", "wal"),
+    "wes": ("Cameroon Pidgin", "Cameroon Pidgin", "wes"),
+    "yao": ("Yao", "Yao", "yao"),
+}
+
+ALETHEIA_URL = os.getenv("ALETHEIA_URL", "").rstrip("/")
+ALETHEIA_API_KEY = os.getenv("ALETHEIA_API_KEY", "")
+ALETHEIA_MODEL = os.getenv("ALETHEIA_MODEL", "Aletheia-ng/gemma-3-270m-translate-best")
+# Offer only some of them, e.g. "tiv,efi" (empty: all 51)
+ALETHEIA_LANGUAGES = [
+    code.strip() for code in os.getenv("ALETHEIA_LANGUAGES", "").split(",") if code.strip()
+]
+ALETHEIA_ATTRIBUTION = "Translation models by Aletheia AI"
+
 
 def _env_list(name: str) -> List[str]:
     """Read a comma-separated environment variable as a list of non-empty values"""
@@ -313,6 +384,10 @@ CONVERSATION_TTL_SECONDS = int(os.getenv("CONVERSATION_TTL_SECONDS", "86400"))
 CONVERSATION_MAX_ITEMS = int(os.getenv("CONVERSATION_MAX_ITEMS", "10000"))
 CONVERSATION_MAX_MESSAGES = int(os.getenv("CONVERSATION_MAX_MESSAGES", "40"))
 CONVERSATION_MAX_CHARS = int(os.getenv("CONVERSATION_MAX_CHARS", "20000"))
+# Summarise the messages a long conversation drops, so the assistant doesn't silently forget
+# its beginning (#147). Costs one extra model call each time messages are dropped.
+CONVERSATION_SUMMARY = os.getenv("CONVERSATION_SUMMARY", "false").strip().lower() == "true"
+CONVERSATION_SUMMARY_MAX_CHARS = int(os.getenv("CONVERSATION_SUMMARY_MAX_CHARS", "1000"))
 
 # How long (seconds) to skip a key after it is rejected or rate-limited
 KEY_COOLDOWN_SECONDS = float(os.getenv("KEY_COOLDOWN_SECONDS", "60"))

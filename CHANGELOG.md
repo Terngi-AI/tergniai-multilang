@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
+### Added
+- **51 experimental languages, 160 in all**: with `ALETHEIA_URL` pointing at Aletheia AI's `gemma-3-270m-translate-best` (270M parameters, runs on a CPU with llama.cpp), `/v1/translate` and `/v1/translate/batch` translate into Tiv, Efik, Edo, Urhobo, Ibibio, Esan, Isoko, Okpe, Krio, Kikuyu and 41 more. English goes straight to the model; other languages go through English first. They're translation targets only (not sources, chat or WhatsApp), every result carries `"experimental": true` and `"attribution": "Translation models by Aletheia AI"` as the model's licence requires, and the number and link checks still apply. `GET /v1/languages` lists them, with their codes under `experimental`. `ALETHEIA_LANGUAGES` limits them. See `docs/ALETHEIA.md`.
+- **Formality and notes for translations** (#146): `/v1/translate` and `/v1/translate/batch` accept optional `formality` (`"formal"` or `"informal"`) and `notes` (a hint of at most 200 characters, such as "hospital letter to a patient"). Language models get them in the prompt, `notes` as context only and moderated when moderation is on; Azure ignores them. Both are part of the cache key, and the agent's `translate` tool can set `formality`. Requests without them behave as before.
+- **Long chats remember their beginning** (#147): with `CONVERSATION_SUMMARY=true`, turns dropped by `CONVERSATION_MAX_CHARS` or `CONVERSATION_MAX_MESSAGES` are folded into a short summary (at most `CONVERSATION_SUMMARY_MAX_CHARS`, default 1000) that the assistant sees as "Earlier in this conversation", for `/v1/chat` and the WhatsApp bot. The summary is updated as more turns are dropped, stored with the conversation (deleted with it) and labelled as written by the assistant in the export's `summary` field, never mixed into the user's messages. If the summary call fails the chat carries on as before. Off by default.
+
+### Changed
+- **The issue-assignment check runs on `pull_request`** (#198), never `pull_request_target`, which GitHub now blocks on public repositories by default. A fork's PR gets a read-only token; the explanation goes to the run summary instead of a comment.
+- Docker base image `python:3.12-slim` updated to the latest patch (#192).
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

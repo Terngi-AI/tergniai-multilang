@@ -6,14 +6,17 @@ replica shares them and they survive restarts. They expire after CONVERSATION_TT
 inactivity. Each one belongs to the client that created it (API key or IP address).
 """
 
+import logging
 import uuid
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
 
 import config
-from services import identifiers
+from services import identifiers, summary
 from services.store import StoreError, get_redis, make_store, using_redis
+
+logger = logging.getLogger(__name__)
 
 Message = Dict[str, str]
 
@@ -163,24 +166,39 @@ async def create(owner: str) -> str:
 
 async def get(conversation_id: str, owner: str) -> Optional[List[Message]]:
     """Return the conversation's messages, or None if it doesn't exist or isn't the owner's"""
+    found = await get_with_summary(conversation_id, owner)
+    return None if found is None else found[0]
+
+
+async def get_with_summary(
+    conversation_id: str, owner: str
+) -> Optional[Tuple[List[Message], Optional[str]]]:
+    """
+    Return (messages, summary of older dropped messages), or None if the conversation doesn't
+    exist or isn't the owner's. The summary is None until messages have been dropped with
+    CONVERSATION_SUMMARY on (#147).
+    """
     entry = await _load(conversation_id)
     if entry is None or entry["owner"] != _owner_hash(owner):
         return None
-    return _limit_history(list(entry["messages"]))
+    return _limit_history(list(entry["messages"])), entry.get("summary") or None
 
 
 async def append(conversation_id: str, owner: str, *messages: Message) -> None:
     """Atomically add messages, keeping only the most recent CONVERSATION_MAX_MESSAGES"""
     owner_hash = _owner_hash(owner)
+    dropped: List[Message] = []
 
     def mutate(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        dropped.clear()  # the store may retry this under contention
         if entry is None or entry.get("owner") != owner_hash:
             return None
         updated = dict(entry)
-        combined = (list(entry.get("messages", [])) + list(messages))[
-            -config.CONVERSATION_MAX_MESSAGES :
-        ]
-        updated["messages"] = _limit_history(combined)
+        combined = list(entry.get("messages", [])) + list(messages)
+        kept = _limit_history(combined[-config.CONVERSATION_MAX_MESSAGES :])
+        # What was kept is always the newest part, so everything before it is dropped
+        dropped.extend(combined[: len(combined) - len(kept)])
+        updated["messages"] = kept
         return updated
 
     try:
@@ -195,6 +213,34 @@ async def append(conversation_id: str, owner: str, *messages: Message) -> None:
             await _index_add(owner, conversation_id)
         except StoreError as e:
             raise _unavailable(e) from e
+        if dropped and config.CONVERSATION_SUMMARY:
+            await _summarise(conversation_id, owner_hash, updated.get("summary"), dropped)
+
+
+async def _summarise(
+    conversation_id: str, owner_hash: str, previous: Optional[str], dropped: List[Message]
+) -> None:
+    """
+    Fold the dropped messages into the conversation's summary (#147)
+
+    Best effort: if the model call or the store fails, the conversation carries on without
+    the newly dropped messages in its summary, as it did before summaries existed.
+    """
+    try:
+        text = await summary.summarise(previous, dropped)
+    except Exception:
+        logger.warning("Could not summarise dropped conversation messages; continuing without")
+        return
+
+    def mutate(entry: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if entry is None or entry.get("owner") != owner_hash:
+            return None
+        return {**entry, "summary": text}
+
+    try:
+        await _store.update(conversation_id, mutate)
+    except StoreError:
+        logger.warning("Could not store the conversation summary; continuing without")
 
 
 async def delete(conversation_id: str, owner: str) -> bool:
