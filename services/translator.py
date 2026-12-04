@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 import config
 import metrics
-from services import assistant, azure_translator, deadline, llm, pii, quality
+from services import aletheia, assistant, azure_translator, deadline, llm, pii, quality
 from services.glossary import Glossary, cache_signature, entries_for
 from services.store import StoreError, make_store
 from services.text import normalize_text
@@ -222,6 +222,9 @@ async def translate_batch(
     if from_language == to_language:
         return texts
 
+    if aletheia.is_experimental(to_language):
+        return await _translate_experimental(texts, from_language, to_language)
+
     deadline.check()
     keys = [
         _cache_key(from_language, to_language, text, glossary, formality, notes) for text in texts
@@ -281,6 +284,65 @@ async def translate_batch(
         _unverified.set(False)
 
     return [normalize_text(result or "") for result in results]
+
+
+async def _translate_experimental(
+    texts: List[str], from_language: str, to_language: str
+) -> List[str]:
+    """
+    Translate into an experimental language with Aletheia (English into the language only)
+
+    Other source languages are translated into English first, through the usual providers.
+    Glossaries, formality and notes don't apply: the model takes one fixed prompt. A result
+    whose numbers or links don't match the English is returned with "verified": false and
+    not cached.
+    """
+    if aletheia.is_experimental(from_language):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{config.EXPERIMENTAL_LANGUAGES[from_language][0]} is experimental and can't be "
+                "translated from yet"
+            ),
+        )
+    if to_language not in aletheia.languages():
+        raise HTTPException(status_code=400, detail=f"Target language '{to_language}' not offered")
+
+    keys = [_cache_key(from_language, to_language, text) for text in texts]
+    results: List[Optional[str]] = [await _cache_get(key) for key in keys]
+    missing = [i for i, result in enumerate(results) if result is None]
+    metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
+    metrics.CACHE_LOOKUPS.labels("miss").inc(len(missing))
+    if not missing:
+        _unverified.set(False)
+        return [result or "" for result in results]
+
+    pending = [texts[i] for i in missing]
+    english = pending
+    if from_language != "en":
+        english = await translate_batch(pending, from_language, "en")
+    pivot_unverified = from_language != "en" and last_unverified()
+
+    try:
+        translated = await aletheia.translate(english, to_language)
+    except aletheia.AletheiaError as e:
+        logger.warning("Aletheia translation failed (%s)", e)
+        raise HTTPException(status_code=502, detail="Translation provider error") from e
+
+    unverified = pivot_unverified
+    for i, source, text in zip(missing, english, translated, strict=True):
+        normalized = normalize_text(text)
+        results[i] = normalized
+        problem = quality.number_problem(source, normalized) or quality.link_problem(
+            source, normalized
+        )
+        unverified = unverified or problem
+        if not problem and not pivot_unverified:
+            await _cache_set(keys[i], normalized)
+    if unverified:
+        metrics.TRANSLATIONS_UNVERIFIED.inc()
+    _unverified.set(unverified)
+    return [result or "" for result in results]
 
 
 # Codes that detectors commonly return, mapped to the codes used by this API

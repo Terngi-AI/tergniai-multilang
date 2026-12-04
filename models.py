@@ -105,6 +105,17 @@ class TranslationResponse(BaseModel):
             "missing links, added commentary) and the best one was returned anyway: have it checked"
         ),
     )
+    experimental: bool = Field(
+        False,
+        description=(
+            "True for an experimental language (translated by Aletheia AI's small model): have "
+            "a native speaker check it before use"
+        ),
+    )
+    attribution: Optional[str] = Field(
+        None,
+        description="For experimental languages, the credit to show with the translation",
+    )
 
 
 class MemoryMessage(BaseModel):
@@ -157,6 +168,17 @@ class BatchTranslationResponse(BaseModel):
     verified: bool = Field(
         True,
         description="False when the translations failed the output checks; see /v1/translate",
+    )
+    experimental: bool = Field(
+        False,
+        description=(
+            "True for an experimental language (translated by Aletheia AI's small model): have "
+            "a native speaker check it before use"
+        ),
+    )
+    attribution: Optional[str] = Field(
+        None,
+        description="For experimental languages, the credit to show with the translation",
     )
 
 

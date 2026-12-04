@@ -9,13 +9,14 @@
 [![Good first issues](https://img.shields.io/github/issues/Terngi-AI/tergniai-multilang/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Terngi-AI/tergniai-multilang/labels/good%20first%20issue)
 [![GitHub stars](https://img.shields.io/github/stars/Terngi-AI/tergniai-multilang?style=social)](https://github.com/Terngi-AI/tergniai-multilang/stargazers)
 
-**Open-source translation and AI conversation in 109 languages.**
+**Open-source translation and AI conversation in 160 languages.**
 
 A **conversational AI** and translation API that speaks to people in the language they
 understand: widely spoken world languages and the local languages most software still
 leaves out. It covers languages across Africa, Europe, the Middle East and Asia, from
-Spanish, Arabic, Hindi and Chinese to Swahili, Tigrinya, Welsh, Sindhi, Odia and Khmer. See the full
-list with `GET /v1/languages`.
+Spanish, Arabic, Hindi and Chinese to Swahili, Tigrinya, Welsh, Sindhi, Odia and Khmer, plus 51
+experimental local languages such as Tiv, Efik, Edo and Urhobo. See the full list with
+`GET /v1/languages`.
 
 It can use several providers at once:
 [Azure Translator](https://learn.microsoft.com/azure/ai-services/translator/),
@@ -43,6 +44,11 @@ anywhere can improve it together.
 | Europe (32) | English, French, Spanish, Portuguese, German, Italian, Polish, Romanian, Ukrainian, Irish, Welsh and more |
 | Middle East (6) | Arabic, Hebrew, Persian, Urdu, Pashto, Kurdish |
 | Asia (44) | Hindi, Bengali, Punjabi, Tamil, Telugu, Marathi, Sindhi, Kashmiri, Odia, Assamese, Maithili, Bhojpuri, Nepali, Sinhala, Dhivehi, Chinese, Cantonese, Japanese, Korean, Vietnamese, Indonesian, Filipino, Khmer and more. All 22 official languages of India are covered |
+| Experimental (51) | Tiv, Efik, Edo, Urhobo, Ibibio, Esan, Isoko, Okpe, Krio, Kikuyu, Fon, Bemba, Lozi and more: translation into them, with Aletheia AI's small model that you run yourself. See [docs/ALETHEIA.md](docs/ALETHEIA.md) |
+
+The first 109 work with any of the providers. The 51 experimental languages need
+[Aletheia](docs/ALETHEIA.md) (`ALETHEIA_URL`); they're translation targets only, of modest
+accuracy, and every result is flagged and credited to Aletheia AI.
 
 ⭐ **If this is useful to you, star the repo** — it helps more people find it.
 
@@ -82,7 +88,7 @@ Terngi AI is free and MIT licensed, and it stays that way:
 - The translation and conversation API, including glossaries, API keys and per-key usage limits
 - Support for Azure, Groq and any OpenAI-compatible provider
 - Self-hosted MORENA setup and docs
-- All 109 languages
+- All 160 languages (109, plus 51 experimental ones with Aletheia)
 
 Would rather not run it yourself? **[Terngi Kasa](https://terngiai.com/developers)** is our
 hosted service for organisations. [Talk to us](https://terngiai.com/contact).
@@ -148,6 +154,12 @@ docker compose --profile morena up
 
 This starts the API and a llama.cpp server with MORENA 1.5B (downloaded on first start,
 about 0.9 GB). See [docs/MORENA.md](docs/MORENA.md).
+
+### Add 51 experimental languages (Aletheia)
+
+Run Aletheia AI's 270M translation model on a CPU with llama.cpp and set `ALETHEIA_URL` to
+translate into Tiv, Efik, Edo, Urhobo, Krio, Kikuyu and 45 more. See
+[docs/ALETHEIA.md](docs/ALETHEIA.md).
 
 ## Configuration
 
@@ -547,3 +559,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up in a few minutes, and foll
 ## License
 
 [MIT](LICENSE)
+
+The optional experimental languages use Aletheia AI's model, which you download and run
+yourself: it requires the credit "Translation models by Aletheia AI" wherever its translations
+are shown, and the Gemma Terms of Use apply. See [docs/ALETHEIA.md](docs/ALETHEIA.md).

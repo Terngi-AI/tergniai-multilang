@@ -12,7 +12,7 @@ import config
 import middleware
 from config import SUPPORTED_LANGUAGES
 from models import UsageResponse, UsageStats
-from services import llm, redis_security, store, usage
+from services import aletheia, llm, redis_security, store, usage
 from services.translator import translation_available
 
 router = APIRouter()
@@ -29,8 +29,16 @@ async def root():
 
 @router.get("/v1/languages", tags=["health"], openapi_extra={"security": []})
 async def get_supported_languages():
-    """Get list of supported languages"""
-    return {"languages": SUPPORTED_LANGUAGES}
+    """
+    Get the list of languages. With Aletheia configured (ALETHEIA_URL), the experimental
+    languages are included and their codes listed under `experimental`: translation targets
+    only, from English or through English.
+    """
+    experimental = aletheia.languages()
+    return {
+        "languages": {**SUPPORTED_LANGUAGES, **experimental},
+        "experimental": list(experimental),
+    }
 
 
 @router.get("/health", tags=["health"], openapi_extra={"security": []})
