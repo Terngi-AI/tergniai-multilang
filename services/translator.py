@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 import config
 import metrics
-from services import assistant, azure_translator, deadline, llm, pii, quality
+from services import aletheia, assistant, azure_translator, deadline, llm, pii, quality
 from services.glossary import Glossary, cache_signature, entries_for
 from services.store import StoreError, make_store
 from services.text import normalize_text
@@ -45,7 +45,12 @@ def reset_cache_scope(token) -> None:
 
 
 def _cache_key(
-    from_language: str, to_language: str, text: str, glossary: Optional[Glossary] = None
+    from_language: str,
+    to_language: str,
+    text: str,
+    glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> str:
     """Fixed-length cache key, so long texts don't make huge Redis keys"""
     normalized = normalize_text(text)
@@ -53,6 +58,9 @@ def _cache_key(
     entries = entries_for(glossary, to_language)
     if entries:
         payload += "\x00" + cache_signature(entries)
+    if formality or notes:
+        # Translations made with different hints must not be mixed up (#146)
+        payload += f"\x00ctx\x00{formality or ''}\x00{normalize_text(notes or '')}"
     scope = _cache_scope.get()
     if scope is not None:
         # Entries are only shared within one scope, so one caller can't tell (from cache
@@ -162,6 +170,8 @@ async def translate_text(
     from_language: str,
     to_language: str,
     glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> str:
     """
     Translate a single text
@@ -171,11 +181,15 @@ async def translate_text(
         from_language: Source language code
         to_language: Target language code
         glossary: Optional terms to protect or translate consistently
+        formality: Optional register, "formal" or "informal" (LLM providers only)
+        notes: Optional short hint about the text (LLM providers only)
 
     Returns:
         Translated text
     """
-    return (await translate_batch([content], from_language, to_language, glossary))[0]
+    return (
+        await translate_batch([content], from_language, to_language, glossary, formality, notes)
+    )[0]
 
 
 async def translate_batch(
@@ -183,6 +197,8 @@ async def translate_batch(
     from_language: str,
     to_language: str,
     glossary: Optional[Glossary] = None,
+    formality: Optional[str] = None,
+    notes: Optional[str] = None,
 ) -> List[str]:
     """
     Translate several texts, reusing cached results
@@ -192,6 +208,8 @@ async def translate_batch(
         from_language: Source language code
         to_language: Target language code
         glossary: Optional terms to protect or translate consistently
+        formality: Optional register, "formal" or "informal" (LLM providers only)
+        notes: Optional short hint about the text (LLM providers only)
 
     Returns:
         Translated texts, in the same order as the input
@@ -204,8 +222,13 @@ async def translate_batch(
     if from_language == to_language:
         return texts
 
+    if aletheia.is_experimental(to_language):
+        return await _translate_experimental(texts, from_language, to_language)
+
     deadline.check()
-    keys = [_cache_key(from_language, to_language, text, glossary) for text in texts]
+    keys = [
+        _cache_key(from_language, to_language, text, glossary, formality, notes) for text in texts
+    ]
     results: List[Optional[str]] = [await _cache_get(key) for key in keys]
     missing = [i for i, result in enumerate(results) if result is None]
     metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
@@ -217,9 +240,13 @@ async def translate_batch(
         def azure_call(items: List[str]) -> Awaitable[List[str]]:
             return azure_translator.translate_batch(items, from_language, to_language, glossary)
 
+        # The hint reaches LLM providers only; with PII_MASKING it is masked like the texts
+        # (nothing in it needs restoring)
+        hint = pii.mask(notes)[0] if notes and config.PII_MASKING else notes
+
         def llm_call(name: str) -> Callable[[List[str]], Awaitable[List[str]]]:
             return lambda items: assistant.translate_batch(
-                items, from_language, to_language, name, glossary
+                items, from_language, to_language, name, glossary, formality, hint
             )
 
         wrap = _masked if config.PII_MASKING else _unmasked
@@ -257,6 +284,65 @@ async def translate_batch(
         _unverified.set(False)
 
     return [normalize_text(result or "") for result in results]
+
+
+async def _translate_experimental(
+    texts: List[str], from_language: str, to_language: str
+) -> List[str]:
+    """
+    Translate into an experimental language with Aletheia (English into the language only)
+
+    Other source languages are translated into English first, through the usual providers.
+    Glossaries, formality and notes don't apply: the model takes one fixed prompt. A result
+    whose numbers or links don't match the English is returned with "verified": false and
+    not cached.
+    """
+    if aletheia.is_experimental(from_language):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"{config.EXPERIMENTAL_LANGUAGES[from_language][0]} is experimental and can't be "
+                "translated from yet"
+            ),
+        )
+    if to_language not in aletheia.languages():
+        raise HTTPException(status_code=400, detail=f"Target language '{to_language}' not offered")
+
+    keys = [_cache_key(from_language, to_language, text) for text in texts]
+    results: List[Optional[str]] = [await _cache_get(key) for key in keys]
+    missing = [i for i, result in enumerate(results) if result is None]
+    metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
+    metrics.CACHE_LOOKUPS.labels("miss").inc(len(missing))
+    if not missing:
+        _unverified.set(False)
+        return [result or "" for result in results]
+
+    pending = [texts[i] for i in missing]
+    english = pending
+    if from_language != "en":
+        english = await translate_batch(pending, from_language, "en")
+    pivot_unverified = from_language != "en" and last_unverified()
+
+    try:
+        translated = await aletheia.translate(english, to_language)
+    except aletheia.AletheiaError as e:
+        logger.warning("Aletheia translation failed (%s)", e)
+        raise HTTPException(status_code=502, detail="Translation provider error") from e
+
+    unverified = pivot_unverified
+    for i, source, text in zip(missing, english, translated, strict=True):
+        normalized = normalize_text(text)
+        results[i] = normalized
+        problem = quality.number_problem(source, normalized) or quality.link_problem(
+            source, normalized
+        )
+        unverified = unverified or problem
+        if not problem and not pivot_unverified:
+            await _cache_set(keys[i], normalized)
+    if unverified:
+        metrics.TRANSLATIONS_UNVERIFIED.inc()
+    _unverified.set(unverified)
+    return [result or "" for result in results]
 
 
 # Codes that detectors commonly return, mapped to the codes used by this API

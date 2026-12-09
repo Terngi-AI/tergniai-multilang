@@ -4,12 +4,14 @@ name: Issue assignment
 # CONTRIBUTING.md). This check fails a PR from outside the team unless it links an issue
 # ("Closes #123") that is assigned to the PR's author.
 #
-# pull_request_target is used so the check can comment on PRs from forks. It is safe here
-# because the job never checks out or runs the PR's code and never passes PR text to a
-# shell: it only reads the PR's linked issues through the GitHub API.
+# It runs on pull_request, never pull_request_target, so a PR from a fork only ever gets a
+# read-only token (GitHub also blocks pull_request_target on public repositories by default).
+# The job never checks out or runs the PR's code: it only reads the PR's linked issues
+# through the GitHub API. On a fork's PR it can't comment, so the explanation goes to the
+# run's summary and the failure message instead.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
 permissions:
@@ -28,7 +30,7 @@ jobs:
       issues: read
       pull-requests: write
     steps:
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -79,10 +81,19 @@ jobs:
               `See [CONTRIBUTING.md](${context.serverUrl}/${owner}/${repo}/blob/develop/CONTRIBUTING.md#claim-an-issue-before-you-start).`,
             ].join("\n");
 
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner, repo, issue_number: pr.number, per_page: 100,
-            });
-            if (!comments.some((c) => c.body && c.body.includes(marker))) {
-              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            await core.summary.addRaw(body.replace(marker, "")).write();
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100,
+              });
+              if (!comments.some((c) => c.body && c.body.includes(marker))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              }
+            } catch (error) {
+              // A fork's PR gets a read-only token: the summary above carries the message
+              core.info(`Could not comment on the PR (${error.status ?? error.message}).`);
             }
-            core.setFailed(`Issue assignment: ${problem}.`);
+            core.setFailed(
+              `Issue assignment: ${problem}. Comment on the issue to claim it, wait to be ` +
+              "assigned, then add 'Closes #<issue>' to the PR description.",
+            );

@@ -1,0 +1,27 @@
+# Keeps pinned GitHub Actions and the Docker base image up to date. Every update is a
+# normal pull request: CI, the security scans and a maintainer review run before it merges.
+# Python dependencies are hash-locked (requirements*.lock); Dependabot security updates
+# open pull requests for packages with a published vulnerability.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # Stay on the Python version CI tests (3.11-3.13): only patch and digest updates of
+    # python:3.12-slim. Moving to a new Python version is a deliberate change, not a bot's.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    commit-message:
+      prefix: chore
