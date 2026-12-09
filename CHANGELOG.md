@@ -5,8 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
 ### Added
 - **N-ATLaS as a native chat provider** (#22, #135). `natlas` is a built-in provider for NCAIR and Awarri's Hausa, Igbo, Yoruba and English model, served by you (vLLM, TGI or an endpoint) at `NATLAS_BASE_URL`. With `NATIVE_CHAT_PROVIDERS=natlas`, `/v1/converse` asks it directly for a conversation between the languages it lists and returns its reply as written, with no translation to English and back. It runs after the same moderation and under the same honesty rules, client-history note and PII masking as the usual flow; if it fails, the usual flow runs. Off unless set. See [docs/NATLAS.md](docs/NATLAS.md) for the model's licence terms.
+
+### Changed
+- **One shared HTTP connection pool** (#45, #127): Azure Translator, the language-model providers (including moderation), Aletheia and WhatsApp now reuse a single `httpx` client, opened at startup and closed at shutdown, instead of opening a new client for each request. Connections are kept alive between calls (at most 100, 20 idle), which cuts latency under load.
+
+### Security
+- `filelock` (a development dependency) updated to 4.4.1 for 30 published vulnerabilities in 4.2.4 (#215). The running service never used it.
 
 ## [1.3.0] - 2026-12-04
 
