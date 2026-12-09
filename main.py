@@ -22,8 +22,8 @@ from config import CORS_ORIGINS, MAX_REQUEST_BYTES
 
 # Import routers
 from routes import agent, base, chat, conversation, feedback, translation, whatsapp
-from services.http import close_http_client, init_http_client
 from services import redis_security
+from services.http import close_http_client, init_http_client
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
