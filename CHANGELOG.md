@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **N-ATLaS as a native chat provider** (#22, #135). `natlas` is a built-in provider for NCAIR and Awarri's Hausa, Igbo, Yoruba and English model, served by you (vLLM, TGI or an endpoint) at `NATLAS_BASE_URL`. With `NATIVE_CHAT_PROVIDERS=natlas`, `/v1/converse` asks it directly for a conversation between the languages it lists and returns its reply as written, with no translation to English and back. It runs after the same moderation and under the same honesty rules, client-history note and PII masking as the usual flow; if it fails, the usual flow runs. Off unless set. See [docs/NATLAS.md](docs/NATLAS.md) for the model's licence terms.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added

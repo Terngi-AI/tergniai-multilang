@@ -104,6 +104,52 @@ async def get_response(content: str, memory_context: Optional[List[Dict[str, Any
     Returns:
         Reply in English
     """
+    return await _reply(config.SYSTEM_PROMPT, config.CHAT_PROVIDERS, content, memory_context)
+
+
+def native_system_prompt(language: str) -> str:
+    """The chat prompt for a provider that answers in `language` itself (no translation step)"""
+    base = "\n".join(
+        line
+        for line in config.SYSTEM_PROMPT.splitlines()
+        if not line.startswith("Respond only in English")
+    )
+    return (
+        f"{base}\nAlways reply in {_language_name(language)}, whatever language the user writes in."
+    )
+
+
+async def get_native_response(
+    content: str,
+    language: str,
+    providers: List[str],
+    memory_context: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """
+    Get a conversational reply written directly in `language`, with no translation step
+
+    The same rules as get_response apply: honesty rules, the canary, the note that client
+    history may not be genuine, and PII masking.
+
+    Args:
+        content: User message, in the user's own language
+        language: Language code the reply is written in
+        providers: Providers that speak that language (see config.NATIVE_CHAT_PROVIDERS)
+        memory_context: Optional conversation history for context
+
+    Returns:
+        Reply in `language`
+    """
+    return await _reply(native_system_prompt(language), providers, content, memory_context)
+
+
+async def _reply(
+    base_prompt: str,
+    providers: List[str],
+    content: str,
+    memory_context: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """A chat reply from `providers` under `base_prompt` plus the shared rules"""
     turns: List[Dict[str, str]] = []
 
     # Add memory context if provided (only user/assistant turns are allowed)
@@ -115,7 +161,7 @@ async def get_response(content: str, memory_context: Optional[List[Dict[str, Any
                 )
     turns.append({"role": "user", "content": normalize_text(content)})
 
-    system = config.SYSTEM_PROMPT + honesty_rules() + canary_instruction()
+    system = base_prompt + honesty_rules() + canary_instruction()
     if len(turns) > 1:
         system += f"\n\n{CLIENT_HISTORY_NOTE}"
     replacements: Dict[str, str] = {}
@@ -129,7 +175,7 @@ async def get_response(content: str, memory_context: Optional[List[Dict[str, Any
             system += f"\n\n{PLACEHOLDER_INSTRUCTION}"
 
     reply = await llm.complete(
-        config.CHAT_PROVIDERS,
+        providers,
         [{"role": "system", "content": system}, *turns],
         parse=_non_empty,
         temperature=0.7,
