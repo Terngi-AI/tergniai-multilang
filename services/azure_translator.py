@@ -14,6 +14,7 @@ import metrics
 from services import deadline, usage
 from services import glossary as glossary_service
 from services.glossary import Glossary
+from services.http import get_http_client
 from services.keypool import key_pool, mask
 from services.retry import RETRY_STATUS_CODES
 from services.retry import error_summary as _error_summary
@@ -69,61 +70,61 @@ async def _call_azure(path: str, params: Dict[str, str], texts: List[str]) -> An
     body = [{"text": text} for text in texts]
 
     # Make the request to Azure Translator without blocking the event loop
-    async with httpx.AsyncClient(timeout=config.REQUEST_TIMEOUT) as client:
-        attempt = 0
-        while True:
-            deadline.consume_attempt()
-            key = keys[0]
-            response: Optional[httpx.Response] = None
-            try:
-                response = await client.post(
-                    url,
-                    params={"api-version": "3.0", **params},
-                    headers=_headers(key),
-                    json=body,
-                    timeout=deadline.timeout(config.REQUEST_TIMEOUT),
-                )
-            except httpx.HTTPError as e:
-                retryable = isinstance(e, httpx.TransportError)
-                delay = _retry_delay(attempt, None) if retryable else None
-                if delay is None or attempt >= config.UPSTREAM_MAX_RETRIES:
-                    logger.exception("Error connecting to Azure Translator")
-                    raise HTTPException(
-                        status_code=502, detail="Error connecting to translation service"
-                    ) from e
-                reason = type(e).__name__
-            else:
-                status = response.status_code
-                if status in (401, 403):
-                    logger.warning("Azure key %s was rejected; skipping it for a while", mask(key))
-                    key_pool.cool_down(key, config.INVALID_KEY_COOLDOWN_SECONDS)
-                    keys.pop(0)
-                    if keys:
-                        continue
-                    break
-                if status == 429 and len(keys) > 1:
-                    logger.warning("Azure key %s is rate-limited; trying the next key", mask(key))
-                    key_pool.cool_down(key, _cooldown(response))
-                    keys.pop(0)
-                    continue
-                if status not in RETRY_STATUS_CODES:
-                    break
-                delay = _retry_delay(attempt, response)
-                if delay is None or attempt >= config.UPSTREAM_MAX_RETRIES:
-                    if status == 429:
-                        key_pool.cool_down(key, _cooldown(response))
-                    break
-                reason = str(status)
-
-            attempt += 1
-            logger.warning(
-                "Azure Translator %s, retrying in %.2fs (retry %d/%d)",
-                reason,
-                delay,
-                attempt,
-                config.UPSTREAM_MAX_RETRIES,
+    client = await get_http_client()
+    attempt = 0
+    while True:
+        deadline.consume_attempt()
+        key = keys[0]
+        response: Optional[httpx.Response] = None
+        try:
+            response = await client.post(
+                url,
+                params={"api-version": "3.0", **params},
+                headers=_headers(key),
+                json=body,
+                timeout=deadline.timeout(config.REQUEST_TIMEOUT),
             )
-            await deadline.sleep(delay)
+        except httpx.HTTPError as e:
+            retryable = isinstance(e, httpx.TransportError)
+            delay = _retry_delay(attempt, None) if retryable else None
+            if delay is None or attempt >= config.UPSTREAM_MAX_RETRIES:
+                logger.exception("Error connecting to Azure Translator")
+                raise HTTPException(
+                    status_code=502, detail="Error connecting to translation service"
+                ) from e
+            reason = type(e).__name__
+        else:
+            status = response.status_code
+            if status in (401, 403):
+                logger.warning("Azure key %s was rejected; skipping it for a while", mask(key))
+                key_pool.cool_down(key, config.INVALID_KEY_COOLDOWN_SECONDS)
+                keys.pop(0)
+                if keys:
+                    continue
+                break
+            if status == 429 and len(keys) > 1:
+                logger.warning("Azure key %s is rate-limited; trying the next key", mask(key))
+                key_pool.cool_down(key, _cooldown(response))
+                keys.pop(0)
+                continue
+            if status not in RETRY_STATUS_CODES:
+                break
+            delay = _retry_delay(attempt, response)
+            if delay is None or attempt >= config.UPSTREAM_MAX_RETRIES:
+                if status == 429:
+                    key_pool.cool_down(key, _cooldown(response))
+                break
+            reason = str(status)
+
+        attempt += 1
+        logger.warning(
+            "Azure Translator %s, retrying in %.2fs (retry %d/%d)",
+            reason,
+            delay,
+            attempt,
+            config.UPSTREAM_MAX_RETRIES,
+        )
+        await deadline.sleep(delay)
 
     # Upstream errors are logged but not leaked to the client; the provider's error
     # *message* can quote the user's text, so above DEBUG we log only the status,

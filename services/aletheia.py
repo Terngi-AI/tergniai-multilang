@@ -16,6 +16,7 @@ import httpx
 
 import config
 from services import deadline
+from services.http import get_http_client
 
 # A line longer than this is split into sentences; more pieces than this is refused
 MAX_CHARS = 400
@@ -128,10 +129,10 @@ async def translate(texts: List[str], language: str) -> List[str]:
     if sum(len(units) for lines in split for units in lines) > MAX_PIECES:
         raise AletheiaError(f"more than {MAX_PIECES} sentences")
     results: List[str] = []
-    async with httpx.AsyncClient(timeout=config.REQUEST_TIMEOUT) as client:
-        for lines in split:
-            out = []
-            for units in lines:
-                out.append(" ".join([await _one(client, unit, language) for unit in units]))
-            results.append("\n".join(out))
+    client = await get_http_client()
+    for lines in split:
+        out = []
+        for units in lines:
+            out.append(" ".join([await _one(client, unit, language) for unit in units]))
+        results.append("\n".join(out))
     return results
