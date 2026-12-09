@@ -233,15 +233,19 @@ async def reply_to(message: Dict[str, Any]) -> Optional[str]:
 
     owner = f"whatsapp:{key}"
     conversation_id = user["conversation_id"]
-    history = await conversations.get(conversation_id, owner) if conversation_id else None
-    if history is None:
-        conversation_id, history = await conversations.create(owner), []
+    found = (
+        await conversations.get_with_summary(conversation_id, owner) if conversation_id else None
+    )
+    if found is None:
+        conversation_id, found = await conversations.create(owner), ([], None)
+    history, summary = found
     try:
         result = await run_agent(
             text,
             language=language or "auto",
             reply_language=language,
             history=history,
+            summary=summary,
             context=config.WHATSAPP_CONTEXT or None,
         )
     except (HTTPException, StoreError):

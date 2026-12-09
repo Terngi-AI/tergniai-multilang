@@ -28,7 +28,8 @@ id. Phone numbers are not stored in clear text. See [WHATSAPP.md](WHATSAPP.md).
 
 Translation feedback is stored **only when the request sets `"consent": true`**. It contains
 the rated texts, language codes, the provider name, the rating, an optional correction and a
-timestamp. Accepted feedback may be published as part of the open evaluation set. See
+timestamp. Feedback sent with an API key also carries a `submitter` label, a keyed one-way
+hash of the key made only for feedback; never the key itself or an IP address. Accepted feedback may be published as part of the open evaluation set. See
 [FEEDBACK.md](FEEDBACK.md).
 
 ### Logs, metrics and rate limits
@@ -75,6 +76,12 @@ is shared by every replica and survives restarts, subject to the TTLs above.
 
 Ownership is the same API-key fingerprint (or IP address) that created the conversation, so
 these endpoints can only delete the caller's own data.
+
+To find the caller's conversations without loading every stored conversation, the server
+keeps a per-owner index that is populated as conversations are created and refreshed as
+they are updated. Conversations created before that index existed are not listed by
+`DELETE /v1/chat`; they are removed by their normal retention (24 hours after the last
+message) instead.
 
 `DELETE /v1/chat` removes conversations from the active store. It does not rewrite Redis
 backups or snapshots, and when several replicas use in-memory storage without Redis, each

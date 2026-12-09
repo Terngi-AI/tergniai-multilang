@@ -76,12 +76,13 @@ and one conversation owner. Never use `*` when the API port is reachable directl
 
 ## 3. Languages
 
-**96 languages.** `GET /v1/languages` returns the full list.
+**160 languages:** 109 with any provider, plus 51 experimental ones with Aletheia. `GET /v1/languages` returns the ones your server offers.
 
 - **African (27):** Yoruba (`yo`), Hausa (`ha`), Igbo (`ig`), Nigerian Pidgin (`pcm`), Swahili (`sw`), Kinyarwanda (`rw`), Shona (`sn`), isiZulu (`zu`), isiXhosa (`xh`), Setswana (`tn`), Afrikaans (`af`), isiNdebele (`nr`), Amharic (`am`), Somali (`so`), Tigrinya (`ti`), Oromo (`om`), Malagasy (`mg`), Lingala (`ln`), Luganda (`lg`), Chichewa (`ny`), Kirundi (`rn`), Sesotho (`st`), Sesotho sa Leboa (`nso`), Wolof (`wo`), Fula (`ff`), Ewe (`ee`), Twi (`tw`)
 - **European (32):** English (`en`), French (`fr`), Spanish (`es`), Portuguese (`pt`), German (`de`), Italian (`it`), Dutch (`nl`), Polish (`pl`), Irish (`ga`), Welsh (`cy`), Swedish (`sv`), Danish (`da`), Norwegian (`nb`), Finnish (`fi`), Icelandic (`is`), Greek (`el`), Czech (`cs`), Slovak (`sk`), Hungarian (`hu`), Romanian (`ro`), Bulgarian (`bg`), Ukrainian (`uk`), Russian (`ru`), Croatian (`hr`), Serbian (`sr-Latn`), Slovenian (`sl`), Lithuanian (`lt`), Latvian (`lv`), Estonian (`et`), Albanian (`sq`), Macedonian (`mk`), Turkish (`tr`)
 - **Middle Eastern (6):** Arabic (`ar`), Hebrew (`he`), Persian (`fa`), Urdu (`ur`), Pashto (`ps`), Kurdish (`ku`)
-- **Asian (31):** Chinese (Simplified) (`zh-Hans`), Chinese (Traditional) (`zh-Hant`), Cantonese (`yue`), Japanese (`ja`), Korean (`ko`), Hindi (`hi`), Bengali (`bn`), Punjabi (`pa`), Tamil (`ta`), Telugu (`te`), Marathi (`mr`), Gujarati (`gu`), Kannada (`kn`), Malayalam (`ml`), Sinhala (`si`), Nepali (`ne`), Thai (`th`), Lao (`lo`), Khmer (`km`), Burmese (`my`), Vietnamese (`vi`), Indonesian (`id`), Malay (`ms`), Filipino (`fil`), Kazakh (`kk`), Uzbek (`uz`), Azerbaijani (`az`), Georgian (`ka`), Armenian (`hy`), Kyrgyz (`ky`), Turkmen (`tk`)
+- **Asian (44):** Chinese (Simplified) (`zh-Hans`), Chinese (Traditional) (`zh-Hant`), Cantonese (`yue`), Japanese (`ja`), Korean (`ko`), Hindi (`hi`), Bengali (`bn`), Punjabi (`pa`), Tamil (`ta`), Telugu (`te`), Marathi (`mr`), Gujarati (`gu`), Kannada (`kn`), Malayalam (`ml`), Sinhala (`si`), Nepali (`ne`), Sindhi (`sd`), Kashmiri (`ks`), Odia (`or`), Assamese (`as`), Maithili (`mai`), Bhojpuri (`bho`), Konkani (`gom`), Dogri (`doi`), Manipuri (`mni`), Sanskrit (`sa`), Bodo (`brx`), Santali (`sat`), Dhivehi (`dv`), Thai (`th`), Lao (`lo`), Khmer (`km`), Burmese (`my`), Vietnamese (`vi`), Indonesian (`id`), Malay (`ms`), Filipino (`fil`), Kazakh (`kk`), Uzbek (`uz`), Azerbaijani (`az`), Georgian (`ka`), Armenian (`hy`), Kyrgyz (`ky`), Turkmen (`tk`)
+- **Experimental (51), with `ALETHEIA_URL` only:** Acholi (`ach`), Bambara (`bm`), Basaa (`bas`), Bemba (`bem`), Cameroon Pidgin (`wes`), Congo Swahili (`swc`), Dagbani (`dag`), Dholuo (Luo) (`luo`), Duala (`dua`), Dyula (`dyu`), Edo (Bini) (`bin`), Efik (`efi`), Esan (`ish`), Fon (`fon`), Ghomala (`bbj`), Herero (`hz`), Ibibio (`ibb`), Isoko (`iso`), Kabiye (`kbp`), Kabuverdianu (`kea`), Kabyle (`kab`), Kamba (`kam`), Kaonde (`kqn`), Kikongo (`kg`), Kikuyu (`ki`), Kimbundu (`kmb`), Krio (`kri`), Kuanyama (`kj`), Lozi (`loz`), Luba-Kasai (`lua`), Lunda (`lun`), Makhuwa (`vmw`), Mooré (Mossi) (`mos`), Ndau (`ndc`), Nuer (`nus`), Nyankore (`nyn`), Okpe (`oke`), Sango (`sg`), Sena (`seh`), Sidama (`sid`), Swati (`ss`), Tachelhit (`shi`), Tiv (`tiv`), Tsonga (`ts`), Tswa (`tsc`), Tumbuka (`tum`), Umbundu (`umb`), Urhobo (`urh`), Venda (`ve`), Wolaytta (`wal`), Yao (`yao`). Translation targets only (from English, or through English), flagged `"experimental": true` with Aletheia AI's credit. See [ALETHEIA.md](ALETHEIA.md).
 
 Which provider handles which language:
 
@@ -196,8 +197,15 @@ curl -X POST $BASE/v1/translate -H 'Content-Type: application/json' \
 
 ```json
 {"translated_text": "Ẹ kú àárọ̀, báwo ni ẹbí yín ṣe wà?", "from_language": "en",
- "to_language": "yo", "original_text": "Good morning, how is your family?"}
+ "to_language": "yo", "original_text": "Good morning, how is your family?", "verified": true}
 ```
+
+Every LLM translation is checked before it is returned (#144): numbers must not change (2
+tablets stays 2), links and e-mail addresses must survive, and there must be no added
+"Here is the translation:" or notes. A translation that fails moves on to the next model or
+provider. If none passes, you get the best one with **`"verified": false`**: show it, but
+have someone check it first, especially for health, money or legal text. Unverified results
+are never cached. `/v1/translate/batch` has the same field.
 
 ### Batch translate: `POST /v1/translate/batch`
 

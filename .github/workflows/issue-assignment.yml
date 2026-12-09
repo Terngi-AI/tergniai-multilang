@@ -1,0 +1,99 @@
+name: Issue assignment
+
+# Contributors claim an issue and are assigned to it before opening a PR for it (see
+# CONTRIBUTING.md). This check fails a PR from outside the team unless it links an issue
+# ("Closes #123") that is assigned to the PR's author.
+#
+# It runs on pull_request, never pull_request_target, so a PR from a fork only ever gets a
+# read-only token (GitHub also blocks pull_request_target on public repositories by default).
+# The job never checks out or runs the PR's code: it only reads the PR's linked issues
+# through the GitHub API. On a fork's PR it can't comment, so the explanation goes to the
+# run's summary and the failure message instead.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-assignment-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assigned:
+    name: Linked issue is assigned to the author
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const author = pr.user.login;
+            const { owner, repo } = context.repo;
+
+            // Maintainers and bots don't need to claim issues
+            if (["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association) || pr.user.type === "Bot") {
+              core.info(`${author} is a maintainer or bot; no assignment needed.`);
+              return;
+            }
+
+            const { repository } = await github.graphql(
+              `query($owner: String!, $repo: String!, $number: Int!) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $number) {
+                    closingIssuesReferences(first: 10) {
+                      nodes { number assignees(first: 20) { nodes { login } } }
+                    }
+                  }
+                }
+              }`,
+              { owner, repo, number: pr.number },
+            );
+            const issues = repository.pullRequest.closingIssuesReferences.nodes;
+            const assignedToAuthor = issues.filter((issue) =>
+              issue.assignees.nodes.some((a) => a.login.toLowerCase() === author.toLowerCase()),
+            );
+            if (assignedToAuthor.length > 0) {
+              core.info(`Linked issue #${assignedToAuthor[0].number} is assigned to ${author}.`);
+              return;
+            }
+
+            const linked = issues.map((issue) => `#${issue.number}`).join(", ");
+            const problem = issues.length === 0
+              ? "this PR doesn't link an issue"
+              : `the linked issue (${linked}) isn't assigned to you`;
+            const marker = "<!-- issue-assignment-check -->";
+            const body = [
+              marker,
+              `Thanks for the PR, @${author}! Before it can be reviewed, ${problem}.`,
+              "",
+              "We ask contributors to claim an issue first, so two people don't work on the same thing:",
+              "1. Comment on the issue that you'd like to work on it.",
+              "2. Wait for a maintainer to assign it to you.",
+              "3. Add `Closes #<issue>` to this PR's description. Editing the description re-runs this check.",
+              "",
+              `See [CONTRIBUTING.md](${context.serverUrl}/${owner}/${repo}/blob/develop/CONTRIBUTING.md#claim-an-issue-before-you-start).`,
+            ].join("\n");
+
+            await core.summary.addRaw(body.replace(marker, "")).write();
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100,
+              });
+              if (!comments.some((c) => c.body && c.body.includes(marker))) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              }
+            } catch (error) {
+              // A fork's PR gets a read-only token: the summary above carries the message
+              core.info(`Could not comment on the PR (${error.status ?? error.message}).`);
+            }
+            core.setFailed(
+              `Issue assignment: ${problem}. Comment on the issue to claim it, wait to be ` +
+              "assigned, then add 'Closes #<issue>' to the PR description.",
+            );

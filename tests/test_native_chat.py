@@ -77,8 +77,11 @@ async def test_native_response_asks_for_the_reply_in_the_target_language(monkeyp
     providers, messages = complete.await_args.args
     assert providers == ["natlas"]
     assert messages[0]["role"] == "system"
-    assert messages[0]["content"].startswith(config.SYSTEM_PROMPT)
-    assert "Always reply in Yoruba" in messages[0]["content"]
+    system = messages[0]["content"]
+    assert system.startswith("You are Terngi AI")
+    assert "Respond only in English" not in system  # it would contradict the line below
+    assert "Always reply in Yoruba" in system
+    assert "Never invent facts" in system  # the same honesty rules as the English flow
     assert messages[-1] == {"role": "user", "content": "Bawo ni?"}
 
 
@@ -106,7 +109,8 @@ async def test_the_english_reply_is_unchanged(monkeypatch):
 
     providers, messages = complete.await_args.args
     assert providers == config.CHAT_PROVIDERS
-    assert messages[0] == {"role": "system", "content": config.SYSTEM_PROMPT}
+    assert messages[0]["role"] == "system"
+    assert messages[0]["content"].startswith(config.SYSTEM_PROMPT)
     assert messages[1] == {"role": "user", "content": "How are you?"}
 
 
@@ -134,5 +138,9 @@ def test_converse_sends_the_user_message_to_natlas_untranslated(client, monkeypa
     assert body["model"] == "NCAIR1/N-ATLaS"
     assert body["messages"][-1] == {"role": "user", "content": "Bawo ni?"}
     assert "Always reply in Hausa" in body["messages"][0]["content"]
-    # Only the user's own message is translated (the translated_text field), never the reply
-    translate.assert_awaited_once_with("Bawo ni?", "yo", "ha")
+    # Only the user's own message is translated: into English for moderation, and into the
+    # target language for the translated_text field. The reply never is.
+    assert [call.args for call in translate.await_args_list] == [
+        ("Bawo ni?", "yo", "en"),
+        ("Bawo ni?", "yo", "ha"),
+    ]

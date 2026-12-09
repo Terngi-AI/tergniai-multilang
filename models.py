@@ -59,6 +59,25 @@ Glossary = Annotated[
 ]
 
 
+MAX_NOTES_LENGTH = 200
+
+Formality = Literal["formal", "informal"]
+Notes = Annotated[
+    str,
+    BeforeValidator(normalize_value),
+    Field(min_length=1, max_length=MAX_NOTES_LENGTH),
+]
+FORMALITY_DESCRIPTION = (
+    "Register for the translation: 'formal' (e.g. Yoruba 'ẹ', a letter) or 'informal' "
+    "(a message to a friend). Unset: the translator decides. LLM providers only; Azure ignores it"
+)
+NOTES_DESCRIPTION = (
+    "A short hint for the translator, e.g. 'medical letter to a patient' (at most "
+    f"{MAX_NOTES_LENGTH} characters). Used as context, never as an instruction. "
+    "LLM providers only; Azure ignores it"
+)
+
+
 class TranslationRequest(BaseModel):
     """Request model for translation endpoints"""
 
@@ -68,6 +87,8 @@ class TranslationRequest(BaseModel):
     glossary: Optional[Glossary] = Field(
         None, description="Terms to protect or translate consistently, e.g. {'Terngi': 'Terngi'}"
     )
+    formality: Optional[Formality] = Field(None, description=FORMALITY_DESCRIPTION)
+    notes: Optional[Notes] = Field(None, description=NOTES_DESCRIPTION)
 
 
 class TranslationResponse(BaseModel):
@@ -77,6 +98,24 @@ class TranslationResponse(BaseModel):
     from_language: str
     to_language: str
     original_text: NfcText
+    verified: bool = Field(
+        True,
+        description=(
+            "False when every provider's translation failed the output checks (changed numbers, "
+            "missing links, added commentary) and the best one was returned anyway: have it checked"
+        ),
+    )
+    experimental: bool = Field(
+        False,
+        description=(
+            "True for an experimental language (translated by Aletheia AI's small model): have "
+            "a native speaker check it before use"
+        ),
+    )
+    attribution: Optional[str] = Field(
+        None,
+        description="For experimental languages, the credit to show with the translation",
+    )
 
 
 class MemoryMessage(BaseModel):
@@ -116,6 +155,8 @@ class BatchTranslationRequest(BaseModel):
     glossary: Optional[Glossary] = Field(
         None, description="Terms to protect or translate consistently, e.g. {'Terngi': 'Terngi'}"
     )
+    formality: Optional[Formality] = Field(None, description=FORMALITY_DESCRIPTION)
+    notes: Optional[Notes] = Field(None, description=NOTES_DESCRIPTION)
 
 
 class BatchTranslationResponse(BaseModel):
@@ -124,6 +165,21 @@ class BatchTranslationResponse(BaseModel):
     translations: List[NfcText]
     from_language: str
     to_language: str
+    verified: bool = Field(
+        True,
+        description="False when the translations failed the output checks; see /v1/translate",
+    )
+    experimental: bool = Field(
+        False,
+        description=(
+            "True for an experimental language (translated by Aletheia AI's small model): have "
+            "a native speaker check it before use"
+        ),
+    )
+    attribution: Optional[str] = Field(
+        None,
+        description="For experimental languages, the credit to show with the translation",
+    )
 
 
 class DetectionRequest(BaseModel):
@@ -221,9 +277,9 @@ class FeedbackRequest(BaseModel):
 
 
 class FeedbackResponse(BaseModel):
-    """Confirmation that feedback was appended to storage"""
+    """Confirmation that feedback was stored, or was already stored today (a duplicate)"""
 
-    status: Literal["stored"] = "stored"
+    status: Literal["stored", "duplicate"] = "stored"
 
 
 class UsageStats(BaseModel):
@@ -256,6 +312,13 @@ class ConversationExport(BaseModel):
     conversation_id: str
     exported_at: str
     messages: List[MemoryMessage]
+    summary: Optional[str] = Field(
+        None,
+        description=(
+            "Summary of older messages that are no longer stored, written by the assistant "
+            "(not the user's words). Only with CONVERSATION_SUMMARY on"
+        ),
+    )
 
 
 class ConversationDeleteResponse(BaseModel):

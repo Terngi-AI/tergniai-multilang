@@ -4,12 +4,13 @@ Main application entry point for Terngi Translation API
 
 import logging
 import os
-from typing import Dict
+from typing import Any, Dict
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -20,6 +21,7 @@ from config import CORS_ORIGINS, MAX_REQUEST_BYTES
 
 # Import routers
 from routes import agent, base, chat, conversation, feedback, translation, whatsapp
+from services import redis_security
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -52,6 +54,33 @@ def check_authentication() -> None:
 check_authentication()
 
 
+def check_redis() -> None:
+    """
+    Refuse a plain-text connection to a remote Redis, and warn about weaker setups (#167)
+
+    The URL is never logged: it can contain the password.
+    """
+    if not config.REDIS_URL:
+        return
+    connection = redis_security.describe(config.REDIS_URL)
+    if redis_security.refused(connection):
+        if not config.ALLOW_INSECURE_REDIS:
+            raise SystemExit(
+                "REDIS_URL connects to a remote host without TLS, so conversations and the "
+                "Redis password would cross the network in plain text. Refusing to start. Use "
+                "rediss://, or set ALLOW_INSECURE_REDIS=true only if the network is private."
+            )
+        logger.warning(
+            "ALLOW_INSECURE_REDIS=true: connecting to a remote Redis without TLS. Only do this "
+            "on a private network."
+        )
+    for message in redis_security.warnings(connection):
+        logger.warning(message)
+
+
+check_redis()
+
+
 def check_hash_secret() -> None:
     """
     Refuse to run without the keying secret for personal identifiers
@@ -72,11 +101,37 @@ def check_hash_secret() -> None:
 
 check_hash_secret()
 
+
+# Endpoint groups shown in /docs, in the order they are listed
+OPENAPI_TAGS = [
+    {
+        "name": "translation",
+        "description": "Translate one or many texts, and detect the language of a text",
+    },
+    {
+        "name": "conversation",
+        "description": "Multilingual chat (with streaming), the tool-using agent and /v1/converse",
+    },
+    {
+        "name": "whatsapp",
+        "description": "Send WhatsApp messages on the connected business number",
+    },
+    {
+        "name": "account",
+        "description": "Per-key usage and opt-in translation feedback",
+    },
+    {
+        "name": "health",
+        "description": "Public status, readiness and supported-language reference endpoints",
+    },
+]
+
 # Initialize FastAPI app
 app = FastAPI(
     title="Terngi Translation API",
-    description="Translation, conversation and a multilingual AI agent for African languages",
-    version="1.0.0",
+    description="Translation, conversation and a multilingual AI agent for local languages",
+    version="1.3.0",
+    openapi_tags=OPENAPI_TAGS,
 )
 
 # Middleware runs in reverse order of registration:
@@ -106,6 +161,36 @@ app.include_router(agent.router)
 app.include_router(chat.router)
 app.include_router(feedback.router)
 app.include_router(whatsapp.router)
+
+
+def _openapi() -> Dict[str, Any]:
+    """
+    Build the OpenAPI schema with the API key scheme the middleware enforces
+
+    Authentication happens in middleware (see middleware.authenticate), so FastAPI does
+    not see it: declare the scheme here so /docs shows an "Authorize" button, and
+    require it on every operation (public routes opt out with security=[]).
+    """
+    if app.openapi_schema:
+        return app.openapi_schema
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+        tags=OPENAPI_TAGS,
+    )
+    schema.setdefault("components", {})["securitySchemes"] = {
+        "ApiKeyAuth": {"type": "apiKey", "in": "header", "name": "X-API-Key"}
+    }
+    schema["security"] = [{"ApiKeyAuth": []}]
+    app.openapi_schema = schema
+    return app.openapi_schema
+
+
+# Swap in the schema builder so /openapi.json, /docs and the export script all carry
+# the API key scheme
+app.openapi = _openapi  # type: ignore[method-assign]
 
 
 _ERROR_CODES = {

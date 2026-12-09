@@ -9,23 +9,46 @@
 [![Good first issues](https://img.shields.io/github/issues/Terngi-AI/tergniai-multilang/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Terngi-AI/tergniai-multilang/labels/good%20first%20issue)
 [![GitHub stars](https://img.shields.io/github/stars/Terngi-AI/tergniai-multilang?style=social)](https://github.com/Terngi-AI/tergniai-multilang/stargazers)
 
-**Open-source translation and AI conversation for Nigerian languages.**
+**Open-source translation and AI conversation in 160 languages.**
 
-A **conversational AI** and translation API for **96 languages**, built
-African-first: Yoruba, Hausa, Igbo, Nigerian Pidgin, Swahili, Amharic, isiZulu and 20 more
-African languages, plus Arabic, Chinese, Spanish, French, Hindi, Japanese, Polish, Dutch, Irish
-and the other major world languages. It can use several providers at once:
+A **conversational AI** and translation API that speaks to people in the language they
+understand: widely spoken world languages and the local languages most software still
+leaves out. It covers languages across Africa, Europe, the Middle East and Asia, from
+Spanish, Arabic, Hindi and Chinese to Swahili, Tigrinya, Welsh, Sindhi, Odia and Khmer, plus 51
+experimental local languages such as Tiv, Efik, Edo and Urhobo. See the full list with
+`GET /v1/languages`.
+
+It can use several providers at once:
 [Azure Translator](https://learn.microsoft.com/azure/ai-services/translator/),
 [Groq](https://groq.com/) or any OpenAI-compatible API, and
-[MORENA](https://huggingface.co/vamboai/morena-1.5b-instruct), an open African-language model
-you can run for free.
+[MORENA](https://huggingface.co/vamboai/morena-1.5b-instruct), an open model for local
+languages that you can run for free.
 
 ## Why this project?
 
-More than 100 million people speak Yoruba, Hausa or Igbo, yet these languages are still
-poorly served by most software. Terngi AI gives developers a simple, self-hostable API to
-build apps, chatbots and services that speak to people in their own language, and it is
-built in the open so native speakers and developers can improve it together.
+Help often exists, but language decides who gets it. A patient at a pharmacy, a parent
+reading a letter from school, a customer calling their bank: when the message isn't in a
+language they understand, it doesn't reach them. Hundreds of millions of people speak languages that
+most software serves poorly or not at all.
+
+Terngi AI gives developers a simple, self-hostable API to build apps, chatbots and services
+that speak to people in their own language, in health, education, finance, customer support,
+travel and public services. It is built in the open, so native speakers and developers
+anywhere can improve it together.
+
+### Languages
+
+| Region | Languages |
+|---|---|
+| Africa (27) | Swahili, Yoruba, Hausa, Igbo, Nigerian Pidgin, Amharic, Somali, Tigrinya, Oromo, isiZulu, isiXhosa, Shona, Kinyarwanda, Wolof, Twi and more |
+| Europe (32) | English, French, Spanish, Portuguese, German, Italian, Polish, Romanian, Ukrainian, Irish, Welsh and more |
+| Middle East (6) | Arabic, Hebrew, Persian, Urdu, Pashto, Kurdish |
+| Asia (44) | Hindi, Bengali, Punjabi, Tamil, Telugu, Marathi, Sindhi, Kashmiri, Odia, Assamese, Maithili, Bhojpuri, Nepali, Sinhala, Dhivehi, Chinese, Cantonese, Japanese, Korean, Vietnamese, Indonesian, Filipino, Khmer and more. All 22 official languages of India are covered |
+| Experimental (51) | Tiv, Efik, Edo, Urhobo, Ibibio, Esan, Isoko, Okpe, Krio, Kikuyu, Fon, Bemba, Lozi and more: translation into them, with Aletheia AI's small model that you run yourself. See [docs/ALETHEIA.md](docs/ALETHEIA.md) |
+
+The first 109 work with any of the providers. The 51 experimental languages need
+[Aletheia](docs/ALETHEIA.md) (`ALETHEIA_URL`); they're translation targets only, of modest
+accuracy, and every result is flagged and credited to Aletheia AI.
 
 ⭐ **If this is useful to you, star the repo** — it helps more people find it.
 
@@ -37,13 +60,13 @@ built in the open so native speakers and developers can improve it together.
 - **AI agent** (`/v1/agent`) that uses tools (translation, language detection, time) behind
   the scenes, see [docs/AGENT.md](docs/AGENT.md)
 - **Multiple providers, models and keys** — Azure, Groq, OpenRouter, Together, Cerebras,
-  Hugging Face, Ollama, MORENA or N-ATLaS, tried in order; keys rotate and failing keys, models or
+  Hugging Face, Ollama or MORENA, tried in order; keys rotate and failing keys, models or
   providers are skipped automatically. Which user data each provider receives, and its
   retention and training terms: [docs/DATA.md](docs/DATA.md)
 - **WhatsApp bot**: people message your WhatsApp number in any supported language and get
   answers in that language, with memory; plus an endpoint to send messages. See
   [docs/WHATSAPP.md](docs/WHATSAPP.md)
-- **Free, local African-language model** — run [MORENA](docs/MORENA.md) with llama.cpp
+- **Free, local model** — run [MORENA](docs/MORENA.md) with llama.cpp for its 14 languages, no API keys needed
 - **Native-language chat** — answer in Hausa, Igbo or Yoruba directly with [N-ATLaS](docs/NATLAS.md),
   with no round trip through English
 - **Translate** text between any two supported languages, one at a time or in batches
@@ -59,6 +82,18 @@ built in the open so native speakers and developers can improve it together.
 - Input validation, upstream timeouts and consistent JSON error responses
 - Liveness (`/health`) and readiness (`/health/ready`) probes
 - Docker image with a health check, running as a non-root user
+
+## Open source and Terngi Kasa
+
+Terngi AI is free and MIT licensed, and it stays that way:
+
+- The translation and conversation API, including glossaries, API keys and per-key usage limits
+- Support for Azure, Groq and any OpenAI-compatible provider
+- Self-hosted MORENA setup and docs
+- All 160 languages (109, plus 51 experimental ones with Aletheia)
+
+Would rather not run it yourself? **[Terngi Kasa](https://terngiai.com/developers)** is our
+hosted service for organisations. [Talk to us](https://terngiai.com/contact).
 
 ## Quick start
 
@@ -122,6 +157,12 @@ docker compose --profile morena up
 This starts the API and a llama.cpp server with MORENA 1.5B (downloaded on first start,
 about 0.9 GB). See [docs/MORENA.md](docs/MORENA.md).
 
+### Add 51 experimental languages (Aletheia)
+
+Run Aletheia AI's 270M translation model on a CPU with llama.cpp and set `ALETHEIA_URL` to
+translate into Tiv, Efik, Edo, Urhobo, Krio, Kikuyu and 45 more. See
+[docs/ALETHEIA.md](docs/ALETHEIA.md).
+
 ## Configuration
 
 All configuration comes from environment variables (see [`.env.example`](.env.example)).
@@ -136,7 +177,6 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `<NAME>_MODELS` | no | provider default | Models to try in order, e.g. `GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b` |
 | `<NAME>_BASE_URL` | for custom providers | preset | OpenAI-compatible base URL |
 | `CHAT_PROVIDERS` | no | `LLM_PROVIDERS` | Providers used for `/v1/converse` |
-| `NATIVE_CHAT_PROVIDERS` | no | *(none)* | Providers asked to answer `/v1/converse` directly in the user's language, for the languages they list; see [docs/NATLAS.md](docs/NATLAS.md) |
 | `TRANSLATION_PROVIDERS` | no | `azure` + `LLM_PROVIDERS` | Providers used for translation, in order |
 | `DETECTION_PROVIDERS` | no | `azure` + LLM providers except MORENA | Providers used for language detection |
 | `AGENT_PROVIDERS` | no | OpenAI-compatible chat providers | Providers that run the agent (must support tool calling) |
@@ -146,12 +186,15 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `CONVERSATION_MAX_ITEMS` | no | `10000` | Maximum conversations kept; the least recently written are evicted first |
 | `CONVERSATION_MAX_MESSAGES` | no | `40` | Messages kept per conversation |
 | `CONVERSATION_MAX_CHARS` | no | `20000` | Characters of history kept per conversation; the oldest turns are dropped first |
-| `REDIS_URL` | no | *(in-memory)* | Redis for shared cache, rate limits and conversations, e.g. `redis://localhost:6379/0` |
+| `CONVERSATION_SUMMARY` | no | `false` | Summarise dropped turns so the assistant remembers the start of a long chat (one extra model call each time turns are dropped) |
+| `CONVERSATION_SUMMARY_MAX_CHARS` | no | `1000` | Longest summary kept per conversation |
+| `REDIS_URL` | no | *(in-memory)* | Redis for shared cache, rate limits and conversations, e.g. `redis://localhost:6379/0`. A remote host must use TLS (`rediss://`), or the app refuses to start |
+| `ALLOW_INSECURE_REDIS` | no | `false` | Allow a plain-text `redis://` URL to a remote host; only for a private network you control |
 | `REDIS_PREFIX` | no | `terngi:` | Prefix for every Redis key |
 | `REDIS_TIMEOUT` | no | `2` | Redis connect/read timeout in seconds |
 | `PROVIDER_DOWN_COOLDOWN_SECONDS` | no | `30` | How long to skip a provider whose server can't be reached |
 | `RATE_LIMIT_MAX_WAIT_SECONDS` | no | `10` | When every model is rate-limited, wait this long for one to free up |
-| `<NAME>_LANGUAGES` | no | all (MORENA: its 14; N-ATLaS: its 4) | Restrict a provider to certain languages |
+| `<NAME>_LANGUAGES` | no | all (MORENA: its 14) | Restrict a provider to certain languages |
 | `KEY_COOLDOWN_SECONDS` | no | `60` | How long to skip a rate-limited key |
 | `INVALID_KEY_COOLDOWN_SECONDS` | no | `3600` | How long to skip a rejected key |
 | `REQUEST_TIMEOUT` | no | `30` | Upstream timeout in seconds |
@@ -176,11 +219,23 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | `RATE_LIMIT_PER_MINUTE` | no | `60` | Requests per minute per client; `0` disables |
 | `AUTH_FAILURES_PER_MINUTE` | no | `10` | Failed API-key attempts allowed per IP per minute; `0` disables |
 | `CACHE_TTL_SECONDS` | no | `3600` | Translation cache lifetime; `0` disables |
+| `TRANSLATION_CHECKS` | no | `true` | Check every LLM translation for changed numbers, lost links and added commentary, and try the next model when one fails ([USAGE.md](docs/USAGE.md#translate-post-v1translate)) |
+| `TRANSLATION_MIN_LENGTH_RATIO` / `TRANSLATION_MAX_LENGTH_RATIO` | no | `0.25` / `4` | A translation shorter or longer than this, relative to the source, fails the checks (the minimum is skipped for Chinese, Japanese and Korean) |
 | `CACHE_MAX_ITEMS` | no | `1000` | Max cached translations |
 | `CACHE_SCOPE` | no | `key` when `API_KEYS` is set, else `global` | `key`: each API key has its own translation cache, so one caller can't tell (from cache timing) whether another caller recently translated a text. `global`: one shared cache for everyone - more quota reuse, no isolation |
 | `MAX_BATCH_SIZE` | no | `25` | Max texts per batch request |
 | `MAX_BATCH_CHARACTERS` | no | `50000` | Max total characters per batch |
 | `MAX_REQUEST_BYTES` | no | `1048576` | Largest request body accepted; bigger requests get `413` |
+| `MODERATION_PROVIDERS` | no | *(disabled)* | LLM providers that serve the prompt-guard classifier; empty disables moderation |
+| `PROMPT_GUARD_MODEL` | no | `meta-llama/llama-prompt-guard-2-86m` | Classifier model for chat/agent moderation; does not need to be listed in a provider's MODELS, and is never tried as a chat fallback |
+| `MODERATION_THRESHOLD` | no | `0.5` | Score at or above which the classifier's probability counts as an injection |
+| `MODERATION_FAIL_MODE` | no | `open` | What happens if the classifier is unreachable: `open` lets the request through, `closed` refuses with `503` |
+| `MODERATION_CHUNK_CHARS` | no | `1000` | Longer texts are classified in overlapping chunks of this many characters (Prompt Guard reads 512 tokens) |
+| `MODERATION_CHUNK_OVERLAP` | no | `100` | Characters shared by neighbouring chunks |
+| `MODERATION_MAX_CHUNKS` | no | `12` | Most chunks classified per check; input needing more counts as a classifier failure (`MODERATION_FAIL_MODE` decides) |
+| `CONVERSE_ALLOW_ASSISTANT_HISTORY` | no | `true` | `false` rejects client-written `assistant` turns in `/v1/converse` `memory_context` with `400` |
+| `EMERGENCY_ADVICE` | no | *(generic)* | What the assistant tells people to do in an emergency, e.g. `call 112 or go to the nearest hospital right away` (see [docs/AGENT.md](docs/AGENT.md#what-the-assistant-will-and-wont-do)) |
+| `PROMPT_CANARY` | no | *(empty)* | Only on a deployment used for the injection evaluation: a secret planted in the chat and agent system prompts so leaks are detectable |
 | `CORS_ORIGINS` | no | *(disabled)* | Comma-separated allowed origins |
 | `FORWARDED_ALLOW_IPS` | no | `127.0.0.1,::1` | Proxy IPs/CIDRs trusted to set `X-Forwarded-For` |
 | `LOG_LEVEL` | no | `INFO` | Python log level. Upstream error *bodies* are only logged at `DEBUG` (they can echo user text); `INFO` logs the status, error code and request ID |
@@ -194,6 +249,15 @@ each model is tried in order, and keys rotate between requests. A key that is re
 (401/403) or rate-limited (429) is skipped for a while; a model that errors or returns
 unusable output is skipped for that request. The app starts without keys; endpoints with
 no configured provider return `503`.
+
+**Moderation:** when `MODERATION_PROVIDERS` is set, user messages (and their English
+translation), agent tool results and `/v1/converse` history are classified before the chat
+model sees them. Groq answers the classifier with a
+probability score (near 1 = injection), compared against `MODERATION_THRESHOLD`;
+label-based answers ("INJECTION"/"MALICIOUS") from other deployments are matched as a
+fallback. The guard model does not need to be listed in the provider's MODELS and is
+never tried as a chat fallback: a guard verdict is not an answer. Prompt Guard 2 reads only
+512 tokens, so longer texts are classified in overlapping chunks (`MODERATION_CHUNK_CHARS`).
 
 JSON requests share one `REQUEST_DEADLINE_SECONDS` wall-clock budget and one
 `REQUEST_MAX_UPSTREAM_ATTEMPTS` cap across retries, provider fallbacks and agent steps.
@@ -307,6 +371,7 @@ http_get:
 | `terngi_api_key_upstream_requests_total` | `key` (hash) | Upstream calls per API key |
 | `terngi_api_key_tokens_total` | `key` (hash), `kind` (`prompt`/`completion`) | Provider-reported tokens per API key |
 | `terngi_api_key_quota_exceeded_total` | `key` (hash) | Requests rejected because the key's daily quota was exceeded |
+| `terngi_moderation_flagged_total` | `kind` (`user_message`/`tool_result`) | User messages or tool results flagged by prompt-guard moderation |
 
 `route` is the route template (e.g. `/v1/translate`), or `unmatched` for unknown paths,
 so label values stay bounded. Metrics are per process, like the cache and rate limiter.
@@ -351,6 +416,34 @@ curl -X POST http://localhost:8000/v1/translate \
 Azure Translator receives the terms as dynamic-dictionary markup, language models get them in
 the prompt and MORENA uses placeholders around protected terms. The glossary is part of the
 cache key, so the same text with different glossaries is translated and cached separately.
+
+### Formality and notes
+
+Some choices can't be made from the text alone. Both translation endpoints accept two more
+optional fields:
+
+- `formality`: `"formal"` or `"informal"`. Yoruba, for example, uses "ẹ" for respect and "o"
+  between friends; a letter and a chat message need different forms. Unset, the translator
+  decides, as before.
+- `notes`: a short hint for the translator, at most 200 characters, to settle ambiguous words
+  ("discharge" in a hospital letter and in a utility bill).
+
+```bash
+curl -X POST http://localhost:8000/v1/translate \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "content": "Your discharge is scheduled for Friday.",
+    "from_language": "en",
+    "to_language": "yo",
+    "formality": "formal",
+    "notes": "hospital letter to a patient"
+  }'
+```
+
+Language models get both in the prompt. `notes` is treated as context, never as an
+instruction, and is moderated like chat text when moderation is on (a flagged hint gets
+`400`). Azure Translator has no such options and ignores them. Both are part of the cache key.
+The agent's `translate` tool sets `formality` when the conversation makes it clear.
 
 ### Detect language
 
@@ -450,7 +543,7 @@ daily. See [SECURITY.md](SECURITY.md#automated-security-scanning).
 Contributions of every size are welcome, and you don't need to be an expert:
 
 - 🟢 **New here?** Pick a [good first issue](https://github.com/Terngi-AI/tergniai-multilang/labels/good%20first%20issue).
-- 🗣️ **Speak Yoruba, Hausa, Igbo or another Nigerian language?** Help review translations
+- 🗣️ **Speak a language other than English?** Help review translations in your language
   and build our [evaluation set](https://github.com/Terngi-AI/tergniai-multilang/labels/languages). Native speakers are our most valuable contributors.
 - 🛠️ **Experienced developer?** See [help wanted](https://github.com/Terngi-AI/tergniai-multilang/labels/help%20wanted) for streaming, Redis, speech and more.
 - 💬 **Questions or ideas?** Start a conversation in [Discussions](https://github.com/Terngi-AI/tergniai-multilang/discussions).
@@ -468,3 +561,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up in a few minutes, and foll
 ## License
 
 [MIT](LICENSE)
+
+The optional experimental languages use Aletheia AI's model, which you download and run
+yourself: it requires the credit "Translation models by Aletheia AI" wherever its translations
+are shown, and the Gemma Terms of Use apply. See [docs/ALETHEIA.md](docs/ALETHEIA.md).

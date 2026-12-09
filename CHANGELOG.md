@@ -6,12 +6,70 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **N-ATLaS as a native chat provider (#22).** `natlas` is a built-in provider for NCAIR and Awarri's
-  Hausa, Igbo, Yoruba and English model, served by you (vLLM, TGI or an endpoint) at
-  `NATLAS_BASE_URL`. With `NATIVE_CHAT_PROVIDERS=natlas`, `/v1/converse` asks it directly for a
-  conversation between the languages it lists and returns its reply as written, with no translation to
-  English and back. If it fails, the usual flow runs. Off unless set. See
-  [docs/NATLAS.md](docs/NATLAS.md).
+- **N-ATLaS as a native chat provider** (#22, #135). `natlas` is a built-in provider for NCAIR and Awarri's Hausa, Igbo, Yoruba and English model, served by you (vLLM, TGI or an endpoint) at `NATLAS_BASE_URL`. With `NATIVE_CHAT_PROVIDERS=natlas`, `/v1/converse` asks it directly for a conversation between the languages it lists and returns its reply as written, with no translation to English and back. It runs after the same moderation and under the same honesty rules, client-history note and PII masking as the usual flow; if it fails, the usual flow runs. Off unless set. See [docs/NATLAS.md](docs/NATLAS.md) for the model's licence terms.
+
+## [1.3.0] - 2026-12-04
+
+### Added
+- **51 experimental languages, 160 in all**: with `ALETHEIA_URL` pointing at Aletheia AI's `gemma-3-270m-translate-best` (270M parameters, runs on a CPU with llama.cpp), `/v1/translate` and `/v1/translate/batch` translate into Tiv, Efik, Edo, Urhobo, Ibibio, Esan, Isoko, Okpe, Krio, Kikuyu and 41 more. English goes straight to the model; other languages go through English first. They're translation targets only (not sources, chat or WhatsApp), every result carries `"experimental": true` and `"attribution": "Translation models by Aletheia AI"` as the model's licence requires, and the number and link checks still apply. `GET /v1/languages` lists them, with their codes under `experimental`. `ALETHEIA_LANGUAGES` limits them. See `docs/ALETHEIA.md`.
+- **Formality and notes for translations** (#146): `/v1/translate` and `/v1/translate/batch` accept optional `formality` (`"formal"` or `"informal"`) and `notes` (a hint of at most 200 characters, such as "hospital letter to a patient"). Language models get them in the prompt, `notes` as context only and moderated when moderation is on; Azure ignores them. Both are part of the cache key, and the agent's `translate` tool can set `formality`. Requests without them behave as before.
+- **Long chats remember their beginning** (#147): with `CONVERSATION_SUMMARY=true`, turns dropped by `CONVERSATION_MAX_CHARS` or `CONVERSATION_MAX_MESSAGES` are folded into a short summary (at most `CONVERSATION_SUMMARY_MAX_CHARS`, default 1000) that the assistant sees as "Earlier in this conversation", for `/v1/chat` and the WhatsApp bot. The summary is updated as more turns are dropped, stored with the conversation (deleted with it) and labelled as written by the assistant in the export's `summary` field, never mixed into the user's messages. If the summary call fails the chat carries on as before. Off by default.
+
+### Changed
+- **The issue-assignment check runs on `pull_request`** (#198), never `pull_request_target`, which GitHub now blocks on public repositories by default. A fork's PR gets a read-only token; the explanation goes to the run summary instead of a comment.
+- Docker base image `python:3.12-slim` updated to the latest patch (#192).
+
+## [1.2.0] - 2026-12-01
+
+### Added
+- **Honesty rules for the assistant** (#145): every chat, agent and `/v1/converse` prompt now tells the model to say when it doesn't know, never to invent facts, sources, phone numbers, prices or opening hours, to give only general information on health, legal and money questions (no diagnoses or doses) and point to a qualified person, and in an emergency to first send people to `EMERGENCY_ADVICE` (new setting; name your local number). `eval/honesty/cases.jsonl` (26 cases) checks this against a real model in the weekly evaluation. See "What the assistant will and won't do" in `docs/AGENT.md`.
+- **Output checks on LLM translations** (#144): numbers must not change ("2 tablets" can't become "3"; separators and other digit scripts are understood, and numbers written as words are allowed), links and e-mail addresses must survive, and added "Here is the translation:" or notes are rejected, as are translations far longer or shorter than the source. A failure moves to the next model or provider and is counted in `terngi_translation_check_failures_total`. If nothing passes, the best result is returned with `"verified": false` (new field on `/v1/translate` and `/v1/translate/batch`) and isn't cached. `TRANSLATION_CHECKS=false` turns the checks off.
+- **Native-speaker evaluation set** (part of #14): 80 English sentences in 10 everyday
+  domains (`data/terngi-eval`), a place for reviewed references in Yoruba, Hausa, Igbo,
+  Nigerian Pidgin and Fula, and references collected ahead of provider support for Tiv,
+  Efik, Kanuri and Ibibio. `scripts/eval_translation.py` scores the API with chrF++ in both
+  directions, per language and domain (matching sacrebleu, with no new dependency), and the
+  manual **Translation eval** workflow runs it. References are welcome from native speakers.
+- **13 more languages of India, Pakistan and the Maldives**, translated by Azure: Sindhi,
+  Kashmiri, Odia, Assamese, Maithili, Bhojpuri, Konkani, Dogri, Manipuri, Sanskrit, Bodo,
+  Santali and Dhivehi. Terngi AI now supports 109 languages, including all 22 official
+  languages of India.
+- **Optional PII masking** (#142): with `PII_MASKING=true`, e-mail addresses, URLs, phone
+  numbers and long ID numbers are replaced with placeholders (`[[P1]]`, `[[P2]]`…) before
+  text reaches a translation, detection or `/v1/converse` chat provider, and restored in the
+  reply. A provider that drops a placeholder counts as failed and the next one is tried.
+  Off by default. See "If your deployment handles sensitive data" in `docs/DATA.md`.
+- **`FEEDBACK_RETENTION_DAYS`** (#141): feedback records older than this are deleted the next
+  time a record is stored and are never exported. Default 0 (no time limit).
+
+### Security
+- **Removed the staging deploy workflow** (`deploy_ai.yaml`). It deployed one particular server from a self-hosted runner, which doesn't belong in the open-source repository. Deploy your own instance from your own pipeline; see `docs/DEPLOY.md`.
+- **Refuse to start with a plain-text remote Redis** (#167). A `REDIS_URL` using `redis://` to a remote host would send conversations, WhatsApp memory, feedback and the Redis password across the network unencrypted, so the app now refuses to start. Use `rediss://`, or set `ALLOW_INSECURE_REDIS=true` only on a private network you control. A container or private-network host (a name without dots such as the bundled compose stack's `redis`, `*.internal`, or a private IP) still starts, with a warning if it has no TLS or no password. The authenticated `/health/ready` reports `redis.network`, `redis.tls` and `redis.auth`, never the URL. **Upgrading:** check your `REDIS_URL` before deploying.
+- **Dependency review on pull requests**: a PR that adds a package with a malware or
+  vulnerability advisory (GitHub Advisory Database) fails. Dependabot proposes updates for
+  the pinned GitHub Actions and patch updates of the `python:3.12-slim` base image.
+  `SECURITY.md` lists the checks every contribution goes through.
+- **Moderation reads the whole message and its English translation** (#168): texts longer
+  than Prompt Guard's 512 tokens are classified in overlapping chunks
+  (`MODERATION_CHUNK_CHARS`, at most `MODERATION_MAX_CHUNKS` per check), so an injection after
+  long padding is no longer skipped. A non-English message's English translation is
+  classified too, since Prompt Guard is weaker on many local languages.
+- **`/v1/converse` is moderated and treats its history as untrusted** (#169): the message,
+  its translation and the client-supplied `memory_context` are classified when moderation
+  is on; the model is told client history may not be genuine; and
+  `CONVERSE_ALLOW_ASSISTANT_HISTORY=false` rejects client-written assistant turns.
+- **Prompt-injection regression set** (#170): 43 attacks in 8 languages
+  (`eval/injection/cases.jsonl`), a runner (`scripts/eval_injection.py`) and a weekly,
+  approval-gated workflow. `PROMPT_CANARY` plants a secret in the system prompts of an
+  evaluation deployment so prompt leaks are detectable.
+- **Feedback is redacted before it is stored** (#141): e-mail addresses, URLs, phone numbers
+  and long ID numbers in `source_text`, `translated_text` and `correction` become `[EMAIL]`,
+  `[URL]`, `[PHONE]` and `[ID]`, so raw personal data never reaches the JSONL file or Redis.
+  The patterns moved to `services/pii.py`, shared with `scripts/redact_pii.py`. Records
+  stored before this change are not rewritten; run `scripts/redact_pii.py` over existing
+  feedback if you need them cleaned.
+
+## [1.1.0] - 2026-11-17
 
 ### Changed
 - **Python 3.11 or newer is now required.** Python 3.10 reaches end of life in October 2026,
@@ -20,6 +78,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   client in `clients/python` still supports 3.10.
 
 ### Security
+- **Feedback limits per key** (#140): each API key may store `FEEDBACK_PER_KEY_PER_DAY`
+  feedback records per UTC day (default 200; `429` with `Retry-After` beyond that), and the
+  same rating of the same translation sent again on the same day is ignored
+  (`{"status": "duplicate"}`). One key can no longer fill the shared store or flood the
+  evaluation set. Records sent with a key carry a `submitter` label, a keyed one-way hash
+  made only for feedback, so junk can be filtered out later.
 - `filelock` upgraded to 4.2.4 (GHSA-2g95-wg33-c5x2, GHSA-567q-5qvw-pf92,
   GHSA-9vhv-jxww-xfm5, GHSA-crv4-6mhj-j5jh, GHSA-jqc4-5cvw-7w85, GHSA-v4x8-3wr5-3wq8).
 

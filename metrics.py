@@ -52,6 +52,11 @@ AUTH_FAILURES = Counter(
     "Failed API-key authentications",
     ["outcome"],
 )
+MODERATION_FLAGGED = Counter(
+    "terngi_moderation_flagged_total",
+    "User messages or tool results flagged by prompt-guard moderation",
+    ["kind"],
+)
 
 # Per-API-key usage (issue #47). Labels are short SHA-256 hashes, never the key itself.
 API_KEY_REQUESTS = Counter(
@@ -73,6 +78,20 @@ API_QUOTA_EXCEEDED = Counter(
     "terngi_api_key_quota_exceeded_total",
     "Requests rejected because the API key's daily quota was exhausted",
     ["key"],
+)
+
+TRANSLATION_CHECK_FAILURES = Counter(
+    "terngi_translation_check_failures_total",
+    "LLM translations rejected by an output check (#144), by check",
+    ["check"],
+)
+TRANSLATIONS_UNVERIFIED = Counter(
+    "terngi_translations_unverified_total",
+    "Translations returned unverified because every provider failed the output checks",
+)
+PII_PLACEHOLDERS_LOST = Counter(
+    "terngi_pii_placeholders_lost_total",
+    "Provider replies rejected because a masked value's placeholder was missing (PII_MASKING)",
 )
 
 P = ParamSpec("P")

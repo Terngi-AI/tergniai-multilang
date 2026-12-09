@@ -16,7 +16,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import HTTPException
 
 import config
-from services import deadline, llm, translator
+from services import assistant, deadline, llm, moderation, translator
+from services import summary as summary_service
 from services.languages import resolve_source_language
 from services.text import normalize_text
 
@@ -55,6 +56,14 @@ def tool_definitions() -> List[Dict[str, Any]]:
                             "type": "string",
                             "enum": [*codes, "auto"],
                             "description": "Language of the text, or 'auto' to detect it",
+                        },
+                        "formality": {
+                            "type": "string",
+                            "enum": ["formal", "informal"],
+                            "description": (
+                                "Register, only when the conversation makes it clear (e.g. a "
+                                "letter to an elder: formal; a message to a friend: informal)"
+                            ),
                         },
                     },
                     "required": ["text", "target_language"],
@@ -118,7 +127,10 @@ async def _translate(args: Dict[str, Any]) -> Dict[str, Any]:
     if target not in config.SUPPORTED_LANGUAGES:
         raise ValueError(f"Unsupported target_language. Use one of: {_language_list()}")
     source = await resolve_source_language(text, args.get("source_language") or "auto")
-    translation = await translator.translate_text(text, source, target)
+    formality = args.get("formality")
+    if formality not in (None, "formal", "informal"):
+        raise ValueError("formality must be 'formal' or 'informal'")
+    translation = await translator.translate_text(text, source, target, formality=formality)
     return {"translation": translation, "source_language": source, "target_language": target}
 
 
@@ -189,8 +201,8 @@ def _system_prompt(reply_language: str) -> str:
             "translated text. Do not translate it yourself."
         )
     return (
-        "You are Terngi AI, a friendly, knowledgeable and culturally aware AI assistant made "
-        "for African users. If asked who you are, say you are Terngi AI.\n\n"
+        "You are Terngi AI, a friendly, knowledgeable and culturally aware AI assistant for "
+        "people who speak local languages. If asked who you are, say you are Terngi AI.\n\n"
         "Chat naturally about anything, like any general AI assistant: answer questions, "
         "explain ideas, give practical advice, help with writing, studies, work, business, "
         "health information, farming, coding and everyday life. Remember what the user said "
@@ -204,6 +216,8 @@ def _system_prompt(reply_language: str) -> str:
         "to say something), `detect_language` if unsure of a language, and `get_current_time` "
         "for dates and times. Never invent tool results and don't mention tools to the user.\n\n"
         f"{reply_rule}"
+        f"{assistant.honesty_rules()}"
+        f"{assistant.canary_instruction()}"
     )
 
 
@@ -255,6 +269,7 @@ async def run_agent(
     history: Optional[List[Dict[str, str]]] = None,
     on_event: Optional[OnEvent] = None,
     context: Optional[str] = None,
+    summary: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Run the agent on a user message
@@ -268,6 +283,7 @@ async def run_agent(
             arrives, ("discard", {}) when streamed text turns out to precede tool calls and
             should be dropped, and ("tool", {"tool", "ok"}) for each tool that runs
         context: Facts from the operator to answer from (e.g. a business's opening hours)
+        summary: Summary of older messages the conversation no longer keeps (#147)
 
     Returns:
         Dict with the answer, the languages used and the tool steps taken
@@ -279,10 +295,25 @@ async def run_agent(
     source = await resolve_source_language(message, language)
     reply = reply_language or source
 
-    # Give the model the original message plus an English rendering of it
-    user_content = message
+    # The model gets the original message plus an English rendering of it
+    english = message
     if source != "en":
         english = await translator.translate_text(message, source, "en")
+
+    # Optional prompt-guard moderation (#38). Both the original and its English rendering
+    # are classified before either reaches the chat model: Prompt Guard is weaker on many
+    # local languages, and the English text is what the model reads most clearly (#168).
+    # A flagged message gets a polite refusal in the user's language.
+    if await moderation.screen([("user_message", message), ("translation", english)]):
+        return {
+            "answer": await moderation.refusal(reply),
+            "language": source,
+            "reply_language": reply,
+            "steps": [],
+        }
+
+    user_content = message
+    if source != "en":
         user_content = (
             f"[Message in {config.SUPPORTED_LANGUAGES[source]}]\n{message}\n\n"
             f"[English translation]\n{english}"
@@ -293,6 +324,8 @@ async def run_agent(
         system += (
             f"\n\nInformation from the operator of this service, to use when relevant:\n{context}"
         )
+    if summary:
+        system += summary_service.system_note(summary)
     messages: List[Dict[str, Any]] = [{"role": "system", "content": system}]
     for turn in history or []:
         if turn.get("role") in ("user", "assistant") and turn.get("content"):
@@ -345,16 +378,35 @@ async def run_agent(
             function = call.get("function") or {}
             name = str(function.get("name", ""))
             raw_arguments = function.get("arguments", "{}")
-            if index < MAX_TOOL_CALLS_PER_STEP:
-                output = await run_tool(name, raw_arguments)
-            else:
-                output = {"error": "Too many tool calls in one step"}
             try:
                 arguments = (
                     json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
                 )
             except ValueError:
                 arguments = raw_arguments
+
+            # Tool results that would echo user-supplied text back into the context are
+            # classified too, so an injection hidden in a translate/detect request never
+            # reaches the model. The user's own message was already checked above.
+            tool_blocked = False
+            if (
+                name in ("translate", "detect_language")
+                and isinstance(arguments, dict)
+                and isinstance(arguments.get("text"), str)
+                and arguments["text"] not in (message, english)
+            ):
+                if await moderation.screen([("tool_result", arguments["text"])]):
+                    output = {
+                        "error": "This content was blocked by moderation.",
+                        "moderated": True,
+                    }
+                    tool_blocked = True
+
+            if not tool_blocked:
+                if index < MAX_TOOL_CALLS_PER_STEP:
+                    output = await run_tool(name, raw_arguments)
+                else:
+                    output = {"error": "Too many tool calls in one step"}
             steps.append({"tool": name, "arguments": arguments, "output": output})
             logger.info("Agent tool %s -> %s", name, "error" if "error" in output else "ok")
             if on_event is not None:

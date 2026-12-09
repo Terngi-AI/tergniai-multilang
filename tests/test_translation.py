@@ -29,6 +29,9 @@ def test_translate_success(client):
         "from_language": "en",
         "to_language": "yo",
         "original_text": "Hello",
+        "verified": True,
+        "experimental": False,
+        "attribution": None,
     }
     assert route.called
     request = route.calls.last.request

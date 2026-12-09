@@ -130,10 +130,29 @@ def test_native_provider_answers_in_the_users_language_without_the_english_round
     assert response.status_code == 200
     assert response.json()["response"] == "Mo wa dada"
     native.assert_awaited_once_with("Bawo ni?", "yo", ["natlas"], None)
-    # The English model is not asked, and nothing is translated to or from English
+    # The English model is not asked, and the reply is never translated. The message is
+    # translated into English only so moderation can screen it.
     respond.assert_not_awaited()
     for call in translate.await_args_list:
-        assert "en" not in call.args[1:]
+        assert call.args[0] == "Bawo ni?"
+        assert call.args[1] != "en"
+
+
+def test_a_flagged_message_never_reaches_the_native_provider(client, mocks, native, monkeypatch):
+    from services import moderation
+
+    async def flag(items):
+        return True
+
+    monkeypatch.setattr(moderation, "screen", flag)
+
+    response = client.post(
+        "/v1/converse",
+        json={"content": "Bawo ni?", "from_language": "yo", "to_language": "yo"},
+    )
+
+    assert response.status_code == 200
+    native.assert_not_awaited()
 
 
 def test_native_provider_is_given_the_memory_context(client, mocks, native):

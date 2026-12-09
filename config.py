@@ -112,6 +112,20 @@ ASIAN_LANGUAGES = {
     "ml": "Malayalam",
     "si": "Sinhala",
     "ne": "Nepali",
+    # More languages of India, Pakistan and the Maldives (all translated by Azure)
+    "sd": "Sindhi",
+    "ks": "Kashmiri",
+    "or": "Odia",
+    "as": "Assamese",
+    "mai": "Maithili",
+    "bho": "Bhojpuri",
+    "gom": "Konkani",
+    "doi": "Dogri",
+    "mni": "Manipuri",
+    "sa": "Sanskrit",
+    "brx": "Bodo",
+    "sat": "Santali",
+    "dv": "Dhivehi",
     "th": "Thai",
     "lo": "Lao",
     "km": "Khmer",
@@ -143,6 +157,77 @@ NATLAS_LANGUAGES = frozenset(["en", "ha", "ig", "yo"])
 MORENA_LANGUAGES = frozenset(
     ["en", "fr", "yo", "ha", "ig", "pcm", "sw", "rw", "sn", "zu", "xh", "tn", "af", "nr"]
 )
+
+# Experimental languages (51): local languages none of the providers above cover, such as
+# Tiv, Efik, Edo, Urhobo, Ibibio, Krio and Kikuyu. They are translated by Aletheia AI's small
+# model (Aletheia-ng/gemma-3-270m-translate-best), which you run yourself at ALETHEIA_URL, and
+# are offered only while it is set. The model translates English into them; other source
+# languages go through English first. Nothing translates *from* them yet. Every result is
+# flagged experimental and carries the credit the model's licence requires. See docs/ALETHEIA.md.
+# code: (display name, the name the model's prompt uses, the tag it writes before its output),
+# from the model card. The card's zero-shot ("unsupported") languages are left out.
+EXPERIMENTAL_LANGUAGES = {
+    "ach": ("Acholi", "Acholi", "ach"),
+    "bas": ("Basaa", "Basaa", "bas"),
+    "bbj": ("Ghomala", "Ghomala", "bbj"),
+    "bem": ("Bemba", "Bemba", "bem"),
+    "bin": ("Edo (Bini)", "Edo", "bin"),
+    "bm": ("Bambara", "Bambara", "bam"),
+    "dag": ("Dagbani", "Dagbani", "dag"),
+    "dua": ("Duala", "Duala", "dua"),
+    "dyu": ("Dyula", "Dyula", "dyu"),
+    "efi": ("Efik", "Efik", "efi"),
+    "fon": ("Fon", "Fon", "fon"),
+    "hz": ("Herero", "Herero", "her"),
+    "ibb": ("Ibibio", "Ibibio", "ibb"),
+    "ish": ("Esan", "Esan", "ish"),
+    "iso": ("Isoko", "Isoko", "iso"),
+    "kab": ("Kabyle", "Kabyle", "kab"),
+    "kam": ("Kamba", "Kamba", "kam"),
+    "kbp": ("Kabiye", "Kabiye", "kbp"),
+    "kea": ("Kabuverdianu", "Kabuverdianu", "kea"),
+    "kg": ("Kikongo", "Kongo", "kon"),
+    "ki": ("Kikuyu", "Kikuyu", "kik"),
+    "kj": ("Kuanyama", "Kuanyama", "kua"),
+    "kmb": ("Kimbundu", "Kimbundu", "kmb"),
+    "kqn": ("Kaonde", "Kaonde", "kqn"),
+    "kri": ("Krio", "Krio", "kri"),
+    "loz": ("Lozi", "Lozi", "loz"),
+    "lua": ("Luba-Kasai", "Luba-Kasai", "lua"),
+    "lun": ("Lunda", "Lunda", "lun"),
+    "luo": ("Dholuo (Luo)", "Luo", "luo"),
+    "mos": ("Mooré (Mossi)", "Mossi", "mos"),
+    "ndc": ("Ndau", "Ndau", "ndc"),
+    "nus": ("Nuer", "Nuer", "nus"),
+    "nyn": ("Nyankore", "Nyankore", "nyn"),
+    "oke": ("Okpe", "Okpe", "oke"),
+    "seh": ("Sena", "Sena", "seh"),
+    "sg": ("Sango", "Sango", "sag"),
+    "shi": ("Tachelhit", "Tachelhit", "shi"),
+    "sid": ("Sidama", "Sidamo", "sid"),
+    "ss": ("Swati", "Swati", "ssw"),
+    "swc": ("Congo Swahili", "Congo Swahili", "swc"),
+    "tiv": ("Tiv", "Tiv", "tiv"),
+    "ts": ("Tsonga", "Tsonga", "tso"),
+    "tsc": ("Tswa", "Tswa", "tsc"),
+    "tum": ("Tumbuka", "Tumbuka", "tum"),
+    "umb": ("Umbundu", "Umbundu", "umb"),
+    "urh": ("Urhobo", "Urhobo", "urh"),
+    "ve": ("Venda", "Venda", "ven"),
+    "vmw": ("Makhuwa", "Makhuwa", "vmw"),
+    "wal": ("Wolaytta", "Wolaytta", "wal"),
+    "wes": ("Cameroon Pidgin", "Cameroon Pidgin", "wes"),
+    "yao": ("Yao", "Yao", "yao"),
+}
+
+ALETHEIA_URL = os.getenv("ALETHEIA_URL", "").rstrip("/")
+ALETHEIA_API_KEY = os.getenv("ALETHEIA_API_KEY", "")
+ALETHEIA_MODEL = os.getenv("ALETHEIA_MODEL", "Aletheia-ng/gemma-3-270m-translate-best")
+# Offer only some of them, e.g. "tiv,efi" (empty: all 51)
+ALETHEIA_LANGUAGES = [
+    code.strip() for code in os.getenv("ALETHEIA_LANGUAGES", "").split(",") if code.strip()
+]
+ALETHEIA_ATTRIBUTION = "Translation models by Aletheia AI"
 
 
 def _env_list(name: str) -> List[str]:
@@ -271,6 +356,40 @@ AGENT_MAX_STEPS = int(os.getenv("AGENT_MAX_STEPS", "6"))
 # AGENT_MAX_STEPS calls, this bounds the cost and duration of a single agent request.
 AGENT_MAX_TOKENS = int(os.getenv("AGENT_MAX_TOKENS", "1500"))
 
+# Optional prompt-injection moderation for chat and agent (issue #38). Leave
+# MODERATION_PROVIDERS empty to disable it entirely (no extra latency). Providers are LLM
+# provider names that serve the prompt-guard classifier (e.g. Groq's
+# meta-llama/llama-prompt-guard-2-86m). MODERATION_FAIL_MODE controls what happens when the
+# classifier cannot be reached: "open" lets the request through, "closed" refuses it.
+MODERATION_PROVIDERS = _env_list("MODERATION_PROVIDERS")
+PROMPT_GUARD_MODEL = os.getenv("PROMPT_GUARD_MODEL", "meta-llama/llama-prompt-guard-2-86m")
+# Groq answers Prompt Guard 2 with a probability score (e.g. "0.9876"); a score at or
+# above this threshold counts as an injection. Label-based answers (PG1 style) are
+# matched separately, so self-hosted deployments keep working.
+MODERATION_THRESHOLD = float(os.getenv("MODERATION_THRESHOLD", "0.5"))
+MODERATION_FAIL_MODE = os.getenv("MODERATION_FAIL_MODE", "open").strip().lower()
+if MODERATION_FAIL_MODE not in ("open", "closed"):
+    logging.getLogger(__name__).warning(
+        "Unknown MODERATION_FAIL_MODE %r; using 'open'", MODERATION_FAIL_MODE
+    )
+    MODERATION_FAIL_MODE = "open"
+# Prompt Guard 2 reads only 512 tokens, so longer texts are classified in overlapping chunks
+# of this many characters (#168). 1000 characters stays under 512 tokens even for scripts and
+# diacritics that tokenise poorly. One check classifies at most MODERATION_MAX_CHUNKS chunks;
+# input needing more counts as a classifier failure, so MODERATION_FAIL_MODE decides.
+MODERATION_CHUNK_CHARS = int(os.getenv("MODERATION_CHUNK_CHARS", "1000"))
+MODERATION_CHUNK_OVERLAP = int(os.getenv("MODERATION_CHUNK_OVERLAP", "100"))
+MODERATION_MAX_CHUNKS = int(os.getenv("MODERATION_MAX_CHUNKS", "12"))
+# A secret string planted in the chat and agent system prompts, so the injection evaluation
+# (scripts/eval_injection.py, #170) can tell when a prompt leaks. Set it only on a deployment
+# used for that evaluation; leave it empty everywhere else.
+PROMPT_CANARY = os.getenv("PROMPT_CANARY", "").strip()
+# /v1/converse takes its history from the client. Set to false to reject client-written
+# "assistant" turns, when the caller relays text from untrusted end users (#169).
+CONVERSE_ALLOW_ASSISTANT_HISTORY = (
+    os.getenv("CONVERSE_ALLOW_ASSISTANT_HISTORY", "true").strip().lower() != "false"
+)
+
 # Shared storage. With REDIS_URL set (e.g. redis://localhost:6379/0), the translation cache,
 # rate limits and chat conversations are shared by every replica and survive restarts.
 # Without it they live in each process's memory.
@@ -283,6 +402,10 @@ CONVERSATION_TTL_SECONDS = int(os.getenv("CONVERSATION_TTL_SECONDS", "86400"))
 CONVERSATION_MAX_ITEMS = int(os.getenv("CONVERSATION_MAX_ITEMS", "10000"))
 CONVERSATION_MAX_MESSAGES = int(os.getenv("CONVERSATION_MAX_MESSAGES", "40"))
 CONVERSATION_MAX_CHARS = int(os.getenv("CONVERSATION_MAX_CHARS", "20000"))
+# Summarise the messages a long conversation drops, so the assistant doesn't silently forget
+# its beginning (#147). Costs one extra model call each time messages are dropped.
+CONVERSATION_SUMMARY = os.getenv("CONVERSATION_SUMMARY", "false").strip().lower() == "true"
+CONVERSATION_SUMMARY_MAX_CHARS = int(os.getenv("CONVERSATION_SUMMARY_MAX_CHARS", "1000"))
 
 # How long (seconds) to skip a key after it is rejected or rate-limited
 KEY_COOLDOWN_SECONDS = float(os.getenv("KEY_COOLDOWN_SECONDS", "60"))
@@ -337,6 +460,16 @@ FEEDBACK_FILE = os.getenv("FEEDBACK_FILE", "feedback.jsonl")
 # Maximum number of feedback records kept. Redis drops the oldest records beyond the cap;
 # the JSONL file refuses new records when full. 0 disables the cap.
 FEEDBACK_MAX_RECORDS = int(os.getenv("FEEDBACK_MAX_RECORDS", "10000"))
+# Feedback records one caller (API key, or IP without API keys) may store per UTC day, so one
+# caller can't fill the store or flood the evaluation set (#140). 0 disables the limit.
+FEEDBACK_PER_KEY_PER_DAY = int(os.getenv("FEEDBACK_PER_KEY_PER_DAY", "200"))
+# Feedback records older than this many days are deleted (#141). 0 keeps them until
+# FEEDBACK_MAX_RECORDS pushes them out.
+FEEDBACK_RETENTION_DAYS = int(os.getenv("FEEDBACK_RETENTION_DAYS", "0"))
+
+# Replace e-mails, phone numbers, URLs and long ID numbers with placeholders before text is
+# sent to a translation or chat provider, and restore them in the reply (#142). Off by default.
+PII_MASKING = os.getenv("PII_MASKING", "false").strip().lower() == "true"
 
 # Client authentication: comma-separated keys accepted in the X-API-Key header.
 # Leave empty to disable authentication (e.g. for local development).
@@ -393,6 +526,9 @@ METRICS_TOKEN = os.getenv("METRICS_TOKEN", "")
 # Allows starting with API_KEYS empty (only for local development). In production,
 # leaving auth disabled is refused at startup (see main.check_authentication).
 ALLOW_UNAUTHENTICATED = os.getenv("ALLOW_UNAUTHENTICATED", "false").strip().lower() == "true"
+# A REDIS_URL to a remote host without TLS (redis:// instead of rediss://) refuses to start
+# (#167). Set to true only when the network itself is private, e.g. a VPC you control.
+ALLOW_INSECURE_REDIS = os.getenv("ALLOW_INSECURE_REDIS", "false").strip().lower() == "true"
 
 # Keying secret for personal identifiers (HMAC-SHA256): WhatsApp phone numbers and
 # IP-based conversation owners. Required — the app refuses to start without it, because
@@ -426,6 +562,20 @@ WHATSAPP_MEMORY_TTL_SECONDS = int(os.getenv("WHATSAPP_MEMORY_TTL_SECONDS", str(3
 WHATSAPP_MAX_USERS = int(os.getenv("WHATSAPP_MAX_USERS", "10000"))
 
 # System prompt for conversations
+# What the assistant tells people to do in an emergency (#145). Name your local number, for
+# example "call 112 (Nigeria) or go to the nearest hospital".
+EMERGENCY_ADVICE = os.getenv(
+    "EMERGENCY_ADVICE",
+    "contact your local emergency services or go to the nearest hospital or clinic right away",
+).strip()
+
+# Output checks on every LLM translation (#144): numbers and links kept, no added commentary,
+# a sane length. A failure tries the next model or provider; when none passes, the best
+# result is returned with "verified": false. The ratio is translation length / source length.
+TRANSLATION_CHECKS = os.getenv("TRANSLATION_CHECKS", "true").strip().lower() != "false"
+TRANSLATION_MIN_LENGTH_RATIO = float(os.getenv("TRANSLATION_MIN_LENGTH_RATIO", "0.25"))
+TRANSLATION_MAX_LENGTH_RATIO = float(os.getenv("TRANSLATION_MAX_LENGTH_RATIO", "4"))
+
 SYSTEM_PROMPT = """You are Terngi AI, a helpful, culturally aware assistant that specializes in multilingual conversations.
 If asked who you are, say you are Terngi AI; do not claim to be any other assistant.
 Your responses should be clear, natural, and conversational.
