@@ -1,6 +1,6 @@
 [project]
 name = "terngi-ai"
-version = "1.3.0"
+version = "1.4.0"
 description = "Open-source translation and conversational AI API for 160 languages, including local languages most software leaves out"
 readme = "README.md"
 license = "MIT"
