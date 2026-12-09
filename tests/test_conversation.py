@@ -145,6 +145,7 @@ def test_a_flagged_message_never_reaches_the_native_provider(client, mocks, nati
         return True
 
     monkeypatch.setattr(moderation, "screen", flag)
+    monkeypatch.setattr(moderation, "refusal", AsyncMock(return_value="Mi o le ran e lowo"))
 
     response = client.post(
         "/v1/converse",
@@ -152,6 +153,7 @@ def test_a_flagged_message_never_reaches_the_native_provider(client, mocks, nati
     )
 
     assert response.status_code == 200
+    assert response.json()["response"] == "Mi o le ran e lowo"
     native.assert_not_awaited()
 
 

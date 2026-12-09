@@ -96,6 +96,12 @@ def reset_state(monkeypatch):
 async def reset_shared_http_client():
     """Reset shared HTTP client after each test to prevent respx mock leaks."""
     yield
+    from services import http
     from services.http import close_http_client
 
-    await close_http_client()
+    try:
+        await close_http_client()
+    except RuntimeError:
+        # The client was opened on a TestClient event loop that has already closed, so
+        # its connections cannot be closed from here. Drop it; the next test opens a new one.
+        http._client = None
