@@ -67,6 +67,8 @@ accuracy, and every result is flagged and credited to Aletheia AI.
   answers in that language, with memory; plus an endpoint to send messages. See
   [docs/WHATSAPP.md](docs/WHATSAPP.md)
 - **Free, local model** — run [MORENA](docs/MORENA.md) with llama.cpp for its 14 languages, no API keys needed
+- **Native-language chat** — answer in Hausa, Igbo or Yoruba directly with [N-ATLaS](docs/NATLAS.md),
+  with no round trip through English
 - **Translate** text between any two supported languages, one at a time or in batches
 - **Auto-detect** the source language — pass `"from_language": "auto"` to any endpoint
 - **Converse** in any supported language; the reply comes back in the target language,
