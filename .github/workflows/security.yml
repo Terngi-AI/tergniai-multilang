@@ -23,7 +23,7 @@ env:
   SEMGREP_VERSION: "1.181.0"
   PIP_AUDIT_VERSION: "2.10.1"
   OSV_SCANNER_IMAGE: ghcr.io/google/osv-scanner:v2.7.0@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0
-  TRIVY_IMAGE: aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
   ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:5ccfff9a411743ab2615136a2edd7416bec9ce41572fa94e935df38c14adb2b6
   # Pinned to the version `stable` points to (1.5.4), by digest. The malware job runs
   # freshclam before scanning, so the virus signatures stay current; bump only for new
@@ -53,6 +53,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # scan the full history a PR brings in, not just the tip
+      - name: Pull the ClamAV image
+        run: |
+          # ClamAV publishes its image only on Docker Hub, whose token service sometimes
+          # returns 500 for a minute. Retry with a growing pause before failing the scan.
+          for attempt in 1 2 3 4 5; do
+            docker pull "$CLAMAV_IMAGE" && exit 0
+            echo "::warning::Pull attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "::error::Could not pull $CLAMAV_IMAGE from Docker Hub after 5 attempts"
+          exit 1
       - name: Refresh the image's virus signatures
         id: freshclam
         run: |
