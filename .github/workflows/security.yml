@@ -53,6 +53,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # scan the full history a PR brings in, not just the tip
+      - name: Pull the ClamAV image
+        run: |
+          # ClamAV publishes its image only on Docker Hub, whose token service sometimes
+          # returns 500 for a minute. Retry with a growing pause before failing the scan.
+          for attempt in 1 2 3 4 5; do
+            docker pull "$CLAMAV_IMAGE" && exit 0
+            echo "::warning::Pull attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          echo "::error::Could not pull $CLAMAV_IMAGE from Docker Hub after 5 attempts"
+          exit 1
       - name: Refresh the image's virus signatures
         id: freshclam
         run: |
