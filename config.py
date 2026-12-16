@@ -453,6 +453,11 @@ MAX_BATCH_CHARACTERS = int(os.getenv("MAX_BATCH_CHARACTERS", "50000"))
 # Translation cache (set CACHE_TTL_SECONDS=0 to disable)
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "3600"))
 CACHE_MAX_ITEMS = int(os.getenv("CACHE_MAX_ITEMS", "1000"))
+# With PII_MASKING off, texts containing e-mails, phone numbers, URLs or ID numbers are not
+# cached, so that personal data doesn't sit in the cache (#204). "true" caches them anyway.
+# With PII_MASKING on, the usual providers' entries only ever hold masked text; the setting
+# then applies only to experimental (Aletheia) languages, which can't be sent masked text.
+CACHE_PII = os.getenv("CACHE_PII", "false").strip().lower() == "true"
 
 # Opt-in translation feedback. With REDIS_URL set, records are appended to a Redis list;
 # otherwise they are appended to this JSONL file. Keep the file out of version control.

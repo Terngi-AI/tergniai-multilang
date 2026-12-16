@@ -11,7 +11,7 @@ text and restored in the result; a provider that drops a placeholder counts as f
 import hashlib
 import logging
 from contextvars import ContextVar
-from typing import Awaitable, Callable, List, Optional, Sequence, Tuple, TypeVar
+from typing import Awaitable, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 from fastapi import HTTPException
 
@@ -134,35 +134,32 @@ def last_unverified() -> bool:
     return _unverified.get()
 
 
-def _masked(
-    call: Callable[[List[str]], Awaitable[List[str]]], texts: List[str]
+def _keeping_placeholders(
+    call: Callable[[List[str]], Awaitable[List[str]]],
+    texts: List[str],
+    replacements: List[Dict[str, str]],
 ) -> Callable[[], Awaitable[List[str]]]:
     """
-    Wrap a provider call so it only sees masked texts, and restore its results
+    Wrap a provider call on masked texts so a result that drops a placeholder counts as failed
 
     A result missing one of its placeholders can't be restored faithfully, so the provider
-    is treated as failed (502) and the chain moves on to the next one.
+    is treated as failed (502) and the chain moves on to the next one. Results come back
+    still masked; translate_batch caches them that way and restores the values itself.
     """
-    masked = [pii.mask(text) for text in texts]
 
     async def run() -> List[str]:
-        results = await call([text for text, _ in masked])
-        restored: List[str] = []
-        for result, (_, replacements) in zip(results, masked, strict=True):
-            if pii.missing(result, replacements):
+        results = await call(texts)
+        for result, values in zip(results, replacements, strict=True):
+            if pii.missing(result, values):
                 metrics.PII_PLACEHOLDERS_LOST.inc()
                 raise HTTPException(status_code=502, detail="Provider dropped masked values")
-            restored.append(pii.unmask(result, replacements))
-        return restored
+        return results
 
     return run
 
 
-def _unmasked(
-    call: Callable[[List[str]], Awaitable[List[str]]], texts: List[str]
-) -> Callable[[], Awaitable[List[str]]]:
-    """The provider call as-is (PII_MASKING off)"""
-    return lambda: call(texts)
+def _has_pii(text: str) -> bool:
+    return bool(pii.mask(text)[1])
 
 
 async def translate_text(
@@ -226,16 +223,29 @@ async def translate_batch(
         return await _translate_experimental(texts, from_language, to_language)
 
     deadline.check()
+    # With PII_MASKING, providers and the cache only ever see the masked text: the cache
+    # maps masked source -> masked translation, and each request's own values are put back
+    # (#204). Two people sending the same sentence with different phone numbers share one
+    # entry, and neither number is stored. Without masking, texts with personal data are
+    # not cached unless CACHE_PII is set.
+    masked = [pii.mask(text) if config.PII_MASKING else (text, {}) for text in texts]
+    sources = [source for source, _ in masked]
+    values = [replacements for _, replacements in masked]
+    cacheable = [config.PII_MASKING or config.CACHE_PII or not _has_pii(text) for text in texts]
     keys = [
-        _cache_key(from_language, to_language, text, glossary, formality, notes) for text in texts
+        _cache_key(from_language, to_language, source, glossary, formality, notes)
+        for source in sources
     ]
-    results: List[Optional[str]] = [await _cache_get(key) for key in keys]
+    results: List[Optional[str]] = [
+        await _cache_get(key) if ok else None for key, ok in zip(keys, cacheable, strict=True)
+    ]
     missing = [i for i, result in enumerate(results) if result is None]
     metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
     metrics.CACHE_LOOKUPS.labels("miss").inc(len(missing))
 
     if missing:
-        pending = [texts[i] for i in missing]
+        pending = [sources[i] for i in missing]
+        pending_values = [values[i] for i in missing]
 
         def azure_call(items: List[str]) -> Awaitable[List[str]]:
             return azure_translator.translate_batch(items, from_language, to_language, glossary)
@@ -249,41 +259,41 @@ async def translate_batch(
                 items, from_language, to_language, name, glossary, formality, hint
             )
 
-        wrap = _masked if config.PII_MASKING else _unmasked
         unverified = False
         token = quality.collect()
         try:
             translated = await _run_chain(
                 config.TRANSLATION_PROVIDERS,
-                wrap(azure_call, pending),
-                lambda name: wrap(llm_call(name), pending)(),
+                _keeping_placeholders(azure_call, pending, pending_values),
+                lambda name: _keeping_placeholders(llm_call(name), pending, pending_values)(),
                 languages=(from_language, to_language),
             )
         except HTTPException as e:
             # Every provider failed; if some only failed the output checks, the best of those
-            # beats an error, as long as the caller is told it is unverified
+            # beats an error, as long as the caller is told it is unverified. Candidates
+            # are still masked, like every provider result.
             candidate = quality.best_candidate()
             if e.status_code < 500 or candidate is None:
                 raise
             logger.warning("No translation passed the output checks; returning the best one")
             metrics.TRANSLATIONS_UNVERIFIED.inc()
             translated, unverified = candidate, True
-            if config.PII_MASKING:
-                # Candidates are offered before unmasking; mask again to restore the values
-                masked = [pii.mask(text)[1] for text in pending]
-                translated = [pii.unmask(t, r) for t, r in zip(translated, masked, strict=True)]
         finally:
             quality.stop(token)
         _unverified.set(unverified)
         for i, text in zip(missing, translated, strict=True):
             normalized = normalize_text(text)
-            results[i] = normalized
-            if not unverified:  # never cache a result that failed the checks
+            # never cache a result that failed the checks
+            if not unverified and cacheable[i]:
                 await _cache_set(keys[i], normalized)
+            results[i] = normalized
     else:
         _unverified.set(False)
 
-    return [normalize_text(result or "") for result in results]
+    return [
+        normalize_text(pii.unmask(result or "", replacements))
+        for result, replacements in zip(results, values, strict=True)
+    ]
 
 
 async def _translate_experimental(
@@ -309,7 +319,10 @@ async def _translate_experimental(
         raise HTTPException(status_code=400, detail=f"Target language '{to_language}' not offered")
 
     keys = [_cache_key(from_language, to_language, text) for text in texts]
-    results: List[Optional[str]] = [await _cache_get(key) for key in keys]
+    results: List[Optional[str]] = [
+        await _cache_get(key) if config.CACHE_PII or not _has_pii(text) else None
+        for key, text in zip(keys, texts, strict=True)
+    ]
     missing = [i for i, result in enumerate(results) if result is None]
     metrics.CACHE_LOOKUPS.labels("hit").inc(len(texts) - len(missing))
     metrics.CACHE_LOOKUPS.labels("miss").inc(len(missing))
@@ -337,7 +350,9 @@ async def _translate_experimental(
             source, normalized
         )
         unverified = unverified or problem
-        if not problem and not pivot_unverified:
+        # Aletheia isn't sent masked text (its fixed prompt can't keep placeholders), so
+        # texts with personal data are only cached when CACHE_PII allows it (#204)
+        if not problem and not pivot_unverified and (config.CACHE_PII or not _has_pii(texts[i])):
             await _cache_set(keys[i], normalized)
     if unverified:
         metrics.TRANSLATIONS_UNVERIFIED.inc()

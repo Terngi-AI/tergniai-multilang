@@ -54,7 +54,7 @@ What each provider receives, and its current retention and training terms:
 
 | Data | Stored as | Where | Kept for |
 |---|---|---|---|
-| Translation cache | `sha256(source, target, text)` → translated text | in-process memory, or your Redis | `CACHE_TTL_SECONDS` (default 1 h), at most `CACHE_MAX_ITEMS` (1000) entries; `CACHE_TTL_SECONDS=0` disables it; one cache per API key by default when `API_KEYS` is set (`CACHE_SCOPE`, since #112) |
+| Translation cache | `sha256(source, target, text)` → translated text. With `PII_MASKING=true` both are the **masked** texts (`Call me on [[P1]]`), and each request's own values are restored on a hit, so e-mails, phone numbers, URLs and ID numbers are never stored. With masking off, texts containing them are **not cached** unless `CACHE_PII=true` (#204). Experimental (Aletheia) languages can't be sent masked text, so for them texts with personal data are never cached unless `CACHE_PII=true` | in-process memory, or your Redis | `CACHE_TTL_SECONDS` (default 1 h), at most `CACHE_MAX_ITEMS` (1000) entries; `CACHE_TTL_SECONDS=0` disables it; one cache per API key by default when `API_KEYS` is set (`CACHE_SCOPE`, since #112) |
 | Chat conversations | `HMAC-SHA256(HASH_SECRET, owner)` + conversation ID → up to 40 messages / 20,000 characters, plus with `CONVERSATION_SUMMARY` a summary of older messages (up to 1,000 characters, written by the model, included in the export as `summary`) | in-process memory, or your Redis | `CONVERSATION_TTL_SECONDS` (default 24 h of inactivity); the client can delete with `DELETE /v1/chat/{id}` |
 | WhatsApp memory | `HMAC-SHA256(HASH_SECRET, phone number)` → preferred language + last 20 messages | in-process memory, or your Redis | `WHATSAPP_MEMORY_TTL_SECONDS` (default 30 days), at most 10,000 users |
 | WhatsApp deduplication | message IDs marked "seen" | in-process memory, or your Redis | 24 h (guards against Meta retrying a webhook) |
@@ -63,7 +63,10 @@ What each provider receives, and its current retention and training terms:
 
 - Without `REDIS_URL`, everything is per process and volatile: it is lost on restart and
   not shared between replicas.
-- Request bodies are **never written to logs**. Access logs record the route template
+- Request bodies are **never written to logs**, and neither are providers' error bodies,
+  which can quote the request: logs keep only the provider's error code or type, and at
+  `LOG_LEVEL=DEBUG` the body's size, never its content (#205).
+- Access logs record the route template
   (`/v1/chat/{conversation_id}`), not the raw path, so conversation IDs (which grant
   access to the conversation) never reach the logs (#107).
 - API keys are kept only as hashes, never as plaintext (see [SECURITY.md](../SECURITY.md)).

@@ -1,6 +1,6 @@
 """
-Tests that upstream error bodies (which can echo user text) never reach the logs
-at INFO/WARNING, and that upstream errors are correlated with the request ID
+Tests that upstream error bodies (which can echo user text) never reach the logs, at any
+level including DEBUG (#205), and that upstream errors are correlated with the request ID
 """
 
 import logging
@@ -16,6 +16,7 @@ CHAT_URL = GROQ_URL + "/chat/completions"
 TRANSLATE_URL = config.AZURE_TRANSLATOR_ENDPOINT + "/translate"
 
 SECRET = "user-secret-do-not-log-42"
+EMAIL = "ada.okafor@example.com"
 REQUEST_ID = "req-test-89"
 
 
@@ -99,25 +100,31 @@ def test_llm_error_body_never_reaches_info_or_warning(client, caplog):
 
 
 @respx.mock
-def test_llm_error_body_is_available_at_debug(client, caplog):
+def test_llm_error_body_stays_out_of_debug_logs_too(client, caplog):
     respx.post(CHAT_URL).mock(
         return_value=httpx.Response(
-            400, json={"error": {"message": f"rejected: {SECRET}", "code": "content_filter"}}
+            400,
+            json={
+                "error": {
+                    "message": f"rejected: {SECRET}, contact {EMAIL}",
+                    "code": "content_filter",
+                }
+            },
         )
     )
 
-    with caplog.at_level(logging.DEBUG, logger="services.llm"):
+    with caplog.at_level(logging.DEBUG):
         client.post(
             "/v1/agent",
-            json={"message": SECRET, "language": "en"},
+            json={"message": f"{SECRET}, contact {EMAIL}", "language": "en"},
             headers={"X-Request-ID": REQUEST_ID},
         )
 
-    debug_messages = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
-    # At DEBUG the (truncated) body is available for debugging
-    assert any(SECRET in message for message in debug_messages)
-    # ...but it stays out of everything at INFO and above
-    assert SECRET not in logged_at_and_above(caplog, logging.INFO)
+    logged = logged_at_and_above(caplog, logging.DEBUG)
+    assert SECRET not in logged
+    assert EMAIL not in logged
+    # DEBUG still says something useful: the body's size and type
+    assert "bytes of application/json, content not logged" in logged
 
 
 # --- Azure Translator errors ----------------------------------------------------------
@@ -144,3 +151,31 @@ def test_azure_error_body_never_reaches_info_or_error(client, caplog):
     assert SECRET not in logged
     assert "code=BadRequest" in logged
     assert REQUEST_ID in logged
+
+
+@respx.mock
+def test_azure_error_body_stays_out_of_debug_logs_too(client, caplog):
+    respx.post(TRANSLATE_URL).mock(
+        return_value=httpx.Response(
+            400,
+            json={"error": {"code": 400036, "message": f"Text '{SECRET} {EMAIL}' is invalid"}},
+        )
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = client.post(
+            "/v1/translate",
+            json={"content": f"{SECRET} {EMAIL}", "from_language": "en", "to_language": "yo"},
+            headers={"X-Request-ID": REQUEST_ID},
+        )
+
+    assert response.status_code == 502
+    logged = logged_at_and_above(caplog, logging.DEBUG)
+    assert SECRET not in logged
+    assert EMAIL not in logged
+    # Azure's numeric code is what the log keeps
+    assert "code=400036" in logged
+
+
+def test_error_summary_reads_a_numeric_azure_code():
+    assert error_summary(httpx.Response(400, json={"error": {"code": 400036}})) == "code=400036"

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- **The translation cache no longer stores personal data** (#204). With `PII_MASKING=true` it holds the masked texts (`Call me on [[P1]]`) and puts each request's own values back on a hit, so two people sending the same sentence with different phone numbers share one entry and neither number is stored. With masking off, texts containing e-mail addresses, phone numbers, URLs or ID numbers aren't cached; `CACHE_PII=true` (new) caches them as before. Texts without personal data are cached exactly as before.
+- **Providers' error bodies never reach the logs, even at `LOG_LEVEL=DEBUG`** (#205). They can quote the user's text. DEBUG now logs the body's size and type; every level keeps the provider's error code, which now includes Azure's numeric codes such as `400036`.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added
