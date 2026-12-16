@@ -54,8 +54,8 @@ def error_summary(response: httpx.Response, max_code_chars: int = 64) -> str:
 
     Providers (OpenAI-compatible and Azure alike) echo parts of the request inside
     error *messages* — validation, content-filter and context-length errors all quote
-    the offending text. Those messages can therefore carry personal data and must never
-    be logged above DEBUG. The code/type fields are provider-defined and safe.
+    the offending text. Those messages can therefore carry personal data and are never
+    logged, at any level. The code/type fields are provider-defined and safe.
     """
     try:
         data: Any = response.json()
@@ -71,6 +71,20 @@ def error_summary(response: httpx.Response, max_code_chars: int = 64) -> str:
     for container in containers:
         for field in ("code", "type"):
             value = container.get(field)
+            # Azure's codes are numbers (400036), OpenAI-compatible ones strings
+            if isinstance(value, int) and not isinstance(value, bool):
+                return f"code={value}"
             if isinstance(value, str) and value:
                 return f"code={value[:max_code_chars]}"
     return "no error code"
+
+
+def body_shape(response: httpx.Response) -> str:
+    """
+    What DEBUG logs say about an upstream error body: its size and type, never its content
+
+    Providers echo the request in error bodies, so even at DEBUG the body itself stays out
+    of the logs (#205). Use the request ID to find the call in the provider's own logs.
+    """
+    content_type = response.headers.get("content-type", "unknown").split(";")[0]
+    return f"{len(response.content)} bytes of {content_type}, content not logged"
