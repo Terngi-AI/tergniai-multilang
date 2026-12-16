@@ -20,7 +20,7 @@ from config import LLMProvider
 from services import deadline, usage
 from services.http import get_http_client
 from services.keypool import key_pool, mask, retry_after_seconds
-from services.retry import RETRY_STATUS_CODES, error_summary, retry_delay
+from services.retry import RETRY_STATUS_CODES, body_shape, error_summary, retry_delay
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +143,9 @@ def _check_status(response: httpx.Response, provider: str, key: Optional[str]) -
             retry_after_seconds(response.headers.get("retry-after"), config.KEY_COOLDOWN_SECONDS),
             per_model=True,
         )
-    # The provider's error *message* can quote the user's text, so above DEBUG we log
-    # only the status and the provider's error code/type, plus the request ID
+    # The provider's error *message* can quote the user's text, so we log only the status
+    # and the provider's error code/type, plus the request ID; DEBUG adds the body's size,
+    # never its content (#205)
     request_id = deadline.request_id()
     logger.warning(
         "%s returned %s (%s)%s",
@@ -154,7 +155,7 @@ def _check_status(response: httpx.Response, provider: str, key: Optional[str]) -
         f" [{request_id}]" if request_id else "",
     )
     if logger.isEnabledFor(logging.DEBUG):
-        logger.debug("%s returned %s, body: %s", provider, status, response.text[:500])
+        logger.debug("%s returned %s, body: %s", provider, status, body_shape(response))
     raise _ModelFailed(f"HTTP {status}")
 
 

@@ -282,3 +282,75 @@ def test_chat_reply_gets_masked_values_back(client, masking):
     assert body["messages"][1]["content"] == "My number is [[P1]]"
     assert "[[P1]]" in body["messages"][0]["content"]
     assert not leaks(route.calls.last.request.content.decode())
+
+
+# --- what the translation cache holds (#204) ------------------------------------------
+
+OTHER_PHONE = "+234 805 987 6543"
+
+
+def cached_values() -> list:
+    """Every value in the in-memory translation cache"""
+    from services.translator import translation_cache
+
+    return [value for _expires, value in translation_cache._cache._data.values()]
+
+
+@respx.mock
+def test_with_masking_the_cache_holds_placeholders_not_the_number(client, masking):
+    respx.post(TRANSLATE_URL).mock(return_value=azure_reply("Pè mí ní [[P1]]"))
+
+    response = translate(client, f"Call me on {PHONE}")
+
+    assert response.json()["translated_text"] == f"Pè mí ní {PHONE}"
+    assert cached_values() == ["Pè mí ní [[P1]]"]
+    assert not any(leaks(value) for value in cached_values())
+
+
+@respx.mock
+def test_a_cache_hit_restores_the_new_requests_own_number(client, masking):
+    route = respx.post(TRANSLATE_URL).mock(return_value=azure_reply("Pè mí ní [[P1]]"))
+
+    translate(client, f"Call me on {PHONE}")
+    response = translate(client, f"Call me on {OTHER_PHONE}")
+
+    assert route.call_count == 1  # the second sentence was served from the cache
+    assert response.json()["translated_text"] == f"Pè mí ní {OTHER_PHONE}"
+
+
+@respx.mock
+def test_without_masking_texts_with_personal_data_are_not_cached(client):
+    route = respx.post(TRANSLATE_URL).mock(return_value=azure_reply(f"Pè mí ní {PHONE}"))
+
+    translate(client, f"Call me on {PHONE}")
+    response = translate(client, f"Call me on {PHONE}")
+
+    assert response.json()["translated_text"] == f"Pè mí ní {PHONE}"
+    assert route.call_count == 2
+    assert cached_values() == []
+
+
+@respx.mock
+def test_cache_pii_caches_them_anyway(client, monkeypatch):
+    monkeypatch.setattr(config, "CACHE_PII", True)
+    route = respx.post(TRANSLATE_URL).mock(return_value=azure_reply(f"Pè mí ní {PHONE}"))
+
+    translate(client, f"Call me on {PHONE}")
+    translate(client, f"Call me on {PHONE}")
+
+    assert route.call_count == 1
+    assert cached_values() == [f"Pè mí ní {PHONE}"]
+
+
+@pytest.mark.parametrize("masking_on", [True, False])
+@respx.mock
+def test_texts_without_personal_data_are_cached_as_before(client, monkeypatch, masking_on):
+    monkeypatch.setattr(config, "PII_MASKING", masking_on)
+    route = respx.post(TRANSLATE_URL).mock(return_value=azure_reply("Ẹ káàárọ̀"))
+
+    translate(client, "Good morning")
+    response = translate(client, "Good morning")
+
+    assert response.json()["translated_text"] == "Ẹ káàárọ̀"
+    assert route.call_count == 1
+    assert len(cached_values()) == 1

@@ -160,6 +160,20 @@ def test_good_results_are_cached(client, enabled):
 
 
 @respx.mock
+def test_a_text_with_an_email_address_is_not_cached(client, enabled):
+    # Aletheia can't be sent masked text, so personal data stays out of the cache (#204)
+    route = respx.post(ALETHEIA_URL).mock(
+        side_effect=says("Ngohol ada@example.com", "Ngohol ada@example.com")
+    )
+
+    translate(client, "Write to ada@example.com")
+    again = translate(client, "Write to ada@example.com")
+
+    assert again.json()["translated_text"] == "Ngohol ada@example.com"
+    assert route.call_count == 2
+
+
+@respx.mock
 def test_aletheia_down_is_a_502(client, enabled):
     respx.post(ALETHEIA_URL).mock(side_effect=httpx.ConnectError("down"))
     response = translate(client, "Good morning")
